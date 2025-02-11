@@ -1,3 +1,7 @@
+/* Controller Header File.
+Declare functions and class variables here.
+Modifications will require re-building with colcon build.
+*/
 #include <algorithm>
 #include <string>
 #include <vector>
@@ -15,6 +19,15 @@
 
 namespace ee4308::turtle
 {
+    // Two custom helper functions!!
+    double l2d(
+        const geometry_msgs::msg::PoseStamped &p_a,
+        const geometry_msgs::msg::PoseStamped &p_b);
+
+    std::pair<double, double> rptf(
+        const geometry_msgs::msg::PoseStamped &p_l,
+        const geometry_msgs::msg::PoseStamped &p_r);
+    // End of helper functions
     class Controller : public nav2_core::Controller
     {
     public:
