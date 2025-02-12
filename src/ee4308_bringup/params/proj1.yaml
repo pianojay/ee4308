@@ -18,7 +18,7 @@ controller_server:
 
     FollowPath:
       plugin: "ee4308::turtle::Controller"
-      desired_linear_vel: 0.2
+      desired_linear_vel: 0.1 # 0.2
       desired_lookahead_dist: 0.1 # 0.4
       max_angular_vel: 1.0
       max_linear_vel: 0.22
@@ -33,7 +33,7 @@ planner_server:
     planner_plugins: ["GridBased"]
     GridBased:
       plugin: "ee4308::turtle::Planner"
-      max_access_cost: 180 # 255
+      max_access_cost: 200 # 255
       interpolation_distance: 0.05
       sg_half_window: 5
       sg_order: 3

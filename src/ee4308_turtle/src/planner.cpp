@@ -47,29 +47,18 @@ namespace ee4308::turtle
         open_list.queue(init_state);
 
         // Octile navigation
-        std::vector<std::pair<int, int>> cardinals = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
-        std::vector<std::pair<int, int>> diagonals = {{1, 1}, {-1, 1}, {1, -1}, {-1, -1}};
+        std::vector<std::pair<int, int>> directions = {{1, 0}, {-1, 0}, {0, 1}, {0, -1},
+                                                       {1, 1}, {-1, 1}, {1, -1}, {-1, -1}};
 
         PlannerNode *current = nullptr;
         while (!open_list.empty()) {
             current = open_list.pop();
             if (current->mx == goal_mx && current->my == goal_my) break; // isgoal
-            for (const auto& [dx, dy]: cardinals) {
+            for (const auto& [dx, dy]: directions) {
                 auto successor = nodes.getNode(current->mx + dx, current->my + dy);
                 if (successor && costmap_->getCost(successor->mx, successor->my) < max_access_cost_) { // out of bounds
-                    if (current->g + 1 < successor->g) {
-                        successor->g = current->g + 1;
-                        successor->f = successor->g + get_h(successor, goal_mx, goal_my);
-                        successor->parent = current;
-                        open_list.queue(successor);
-                    }
-                }
-            }
-            for (const auto& [dx, dy]: diagonals) {
-                auto successor = nodes.getNode(current->mx + dx, current->my + dy);
-                if (successor && costmap_->getCost(successor->mx, successor->my) < max_access_cost_) { // out of bounds
-                    if (current->g + std::sqrt(2) < successor->g) {
-                        successor->g = current->g + std::sqrt(2);
+                    if (current->g + (dx&&dy?1414:1000) < successor->g) {
+                        successor->g = current->g + (dx&&dy?1414:1000);
                         successor->f = successor->g + get_h(successor, goal_mx, goal_my);
                         successor->parent = current;
                         open_list.queue(successor);
@@ -78,13 +67,14 @@ namespace ee4308::turtle
             }
         }
 
-        // If the while was exited by not breaking:
+        // If the while was exited by not breaking: (Triggers Behavior Server???)
         if (current->mx != goal_mx || current->my != goal_my) {
             RCLCPP_WARN(node_->get_logger(), "No valid path found!");
             return nav_msgs::msg::Path();  // Return an empty path instead of fake data
         }        
 
         std::vector<std::array<int, 2>> coords;
+        coords.reserve(costmap_->getSizeInCellsX() * costmap_->getSizeInCellsY()); // preallocation
         while (current) { // Go backwards until nullptr
             coords.push_back({current->mx, current->my});
             current = current->parent;
@@ -191,20 +181,20 @@ namespace ee4308::turtle
 
     PlannerNode *PlannerNodes::getNode(int mx, int my)
     {
-        if (mx < 0 || my < 0 || mx >= size_mx || my >= size_my) // No obstacle check.
+        if ((unsigned)mx >= (unsigned)size_mx || (unsigned)my >= (unsigned)size_my) // No obstacle check. (unsigned -> handle negatives at the same time)
             return nullptr;
         return &nodes[mx * size_my + my];
     }
 
     // ======================== Heuristic Function ==================
-    double get_h(PlannerNode *state, int goal_mx, int goal_my) // It has to be O(1) bla bla consistency bla bla
+    unsigned int get_h(PlannerNode *state, int goal_mx, int goal_my) // It has to be O(1) bla bla consistency bla bla
     {
         int delx = std::abs(state->mx - goal_mx);
         int dely = std::abs(state->my - goal_my);
         
-        return 0*delx + 0*dely; // UCS
+        // return 0*delx + 0*dely; // UCS
         // return delx + dely; // l1 norm distance
-        // return std::max(delx, dely) + std::min(delx, dely) * (std::sqrt(2)-1); // Octile distance
+        return std::max(delx, dely) * 1000 + std::min(delx, dely) * 414; // Octile distance
     }
 }
 

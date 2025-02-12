@@ -21,8 +21,8 @@ namespace ee4308::turtle
     // ====================== Planner Node ===================
     struct PlannerNode
     {
-        double f = INFINITY;
-        double g = INFINITY;
+        unsigned int f = -1U;
+        unsigned int g = -1U;
         // double h = INFINITY;
         PlannerNode *parent = nullptr;
         int mx = -1; 
@@ -97,5 +97,5 @@ namespace ee4308::turtle
     };
 
     // ===================== Heuristic Function ===============================
-    double get_h(PlannerNode *state, int goal_mx, int goal_my);
+    unsigned int get_h(PlannerNode *state, int goal_mx, int goal_my);
 }
