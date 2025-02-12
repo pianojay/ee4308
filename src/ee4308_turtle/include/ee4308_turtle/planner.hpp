@@ -23,11 +23,11 @@ namespace ee4308::turtle
     {
         double f = INFINITY;
         double g = INFINITY;
-        double h = INFINITY;
+        // double h = INFINITY;
         PlannerNode *parent = nullptr;
         int mx = -1; 
         int my = -1; 
-        bool expanded = false;
+        // bool expanded = false;
 
         PlannerNode(int mx, int my);
     };
@@ -96,4 +96,6 @@ namespace ee4308::turtle
         nav_msgs::msg::Path writeToPath(std::vector<std::array<int, 2>> coords, geometry_msgs::msg::PoseStamped goal);
     };
 
+    // ===================== Heuristic Function ===============================
+    double get_h(PlannerNode *state, int goal_mx, int goal_my);
 }

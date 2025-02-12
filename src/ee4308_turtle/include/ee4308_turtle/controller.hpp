@@ -19,12 +19,20 @@ Modifications will require re-building with colcon build.
 
 namespace ee4308::turtle
 {
-    // Two custom helper functions!!
+    // Four custom helper functions!!
     double l2d(
         const geometry_msgs::msg::PoseStamped &p_a,
         const geometry_msgs::msg::PoseStamped &p_b);
 
+    double yawsub(
+        const geometry_msgs::msg::PoseStamped &p_a,
+        const geometry_msgs::msg::PoseStamped &p_b);
+
     std::pair<double, double> rptf(
+        const geometry_msgs::msg::PoseStamped &p_l,
+        const geometry_msgs::msg::PoseStamped &p_r);
+
+    std::pair<double, double> rptf2(
         const geometry_msgs::msg::PoseStamped &p_l,
         const geometry_msgs::msg::PoseStamped &p_r);
     // End of helper functions

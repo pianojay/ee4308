@@ -60,6 +60,15 @@ namespace ee4308::turtle
             return delx*delx + dely*dely;
         }
 
+    double yawsub(
+        const geometry_msgs::msg::PoseStamped &p_a,
+        const geometry_msgs::msg::PoseStamped &p_b)
+        {
+            double yaw_a = getYawFromQuaternion(p_a.pose.orientation);
+            double yaw_b = getYawFromQuaternion(p_b.pose.orientation);
+            return ee4308::limitAngle(yaw_a - yaw_b);
+        }
+
     std::pair<double, double> rptf(
         const geometry_msgs::msg::PoseStamped &p_l,
         const geometry_msgs::msg::PoseStamped &p_r)
@@ -69,6 +78,20 @@ namespace ee4308::turtle
             double phir = getYawFromQuaternion(p_r.pose.orientation);
             double xx = delx * std::cos(phir) + dely * std::sin(phir);
             double yy = dely * std::cos(phir) - delx * std::sin(phir);
+            return std::make_pair(xx, yy);
+        }
+
+    std::pair<double, double> rptf2(
+        const geometry_msgs::msg::PoseStamped &p_l,
+        const geometry_msgs::msg::PoseStamped &p_r)
+        {
+            double delx = p_l.pose.position.x - p_r.pose.position.x;
+            double dely = p_l.pose.position.y - p_r.pose.position.y;
+            double phir = getYawFromQuaternion(p_r.pose.orientation);
+            double theta = std::atan2(dely, delx) - phir;
+            double d = std::sqrt(delx*delx + dely*dely);
+            double xx = d * std::cos(theta);
+            double yy = d * std::sin(theta);
             return std::make_pair(xx, yy);
         }
 
@@ -88,8 +111,7 @@ namespace ee4308::turtle
         // std::cout << global_plan_.poses.size() << std::endl;
 
         // Check if path exists
-        if (global_plan_.poses.empty()) // If there is no path to persuit,
-        {
+        if (global_plan_.poses.empty()) { // If there is no path to persuit,
             RCLCPP_WARN_STREAM(node_->get_logger(), "Global plan is empty!");
             return writeCmdVel(0, 0); // Just stay still.
         }
@@ -102,7 +124,10 @@ namespace ee4308::turtle
         // If close to the goal pose,
         if (l2d(goal_pose, pose) < xy_goal_thres_)
         {
-            // RCLCPP_WARN_STREAM(node_->get_logger(), "You have arrived!");
+            // If the orientation is off,
+            double yawdiff = yawsub(goal_pose, pose);
+            if (std::abs(yawdiff) > yaw_goal_thres_)
+                return writeCmdVel(0, yawdiff*0.75); // P control (tune?)
             return writeCmdVel(0, 0); // Just stay still. (you have arrived!)
         }
 
@@ -121,32 +146,44 @@ namespace ee4308::turtle
             double dist = l2d(global_plan_.poses[i], pose);
             distances.push_back(dist);
             if (dist < min_dist) {
-                min_dist = dist;
-                closest_i = i;
+                min_dist = dist; closest_i = i;
             }
         }
         
         // 2. get lookahed_pose value, search starting with closest_pose
+        static double lookahead_dist = desired_lookahead_dist_;
+        // static variable to track previous
+
         for (i = closest_i; i < global_plan_.poses.size(); i++) {
-            if (distances[i] > desired_lookahead_dist_) {
-                lookahead_i = i;
-                break;
+            if (distances[i] > lookahead_dist) {
+                lookahead_i = i; break;
             }
         }
-        
+        double d = distances[lookahead_i];
+
         // Assign lookahead pose
         geometry_msgs::msg::PoseStamped lookahead_pose = global_plan_.poses[lookahead_i];
         
-
         // 3. transformation, curvature
+        
+        // double ch=10.0; // curvature threshold
+        // double dprox=10.0; // proximity threshold (require d_o, obstacle dista)
+        // double gl=2.0; // lookahead gain
 
-        auto [xx, yy] = rptf(lookahead_pose, pose);
-        double c = 2*yy / (xx*xx+yy*yy);
-        double linear_vel = desired_linear_vel_;
+        auto [xx, yy] = rptf(lookahead_pose, pose); // Room for optimization.
+        double c = 2*yy / (d*d);
+        
+        double linear_vel = desired_linear_vel_; // static variable to track previous (?)
+        
+        // if (ch>std::abs(c)) {linear_vel *= ch/std::abs(c);} // Curvature heuristic: smaller curvature 
+        // // if (d0<dprox) {linear_vel *= d0/dprox;} // Proximity heuristic
+        // lookahead_dist = linear_vel * gl; // Vary lookahed
+
+        linear_vel = std::clamp(linear_vel, 0.1, max_linear_vel_);
         double angular_vel = std::clamp(linear_vel*c, -max_angular_vel_, max_angular_vel_);
 
         RCLCPP_INFO_STREAM(node_->get_logger(),
-           "Publishing: linear = " << linear_vel << ", angular = " << angular_vel);
+           "Publishing: v = " << linear_vel << ", c = " << c);
         return writeCmdVel(linear_vel, angular_vel);
     }
 
