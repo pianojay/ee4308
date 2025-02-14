@@ -12,7 +12,7 @@ Modifications will require re-building with colcon build.
 #include "pluginlib/class_list_macros.hpp"
 #include "nav2_core/controller.hpp"
 #include "tf2/utils.h"
-#include "sensor_msgs/msg/laser_scan.hpp"
+#include "sensor_msgs/msg/laser_scan.hpp" // In ROS, communications are done by messages published under some topic and the subscription on such topic lets you to get information from other module.
 #include "ee4308_core/core.hpp"
 
 #pragma once

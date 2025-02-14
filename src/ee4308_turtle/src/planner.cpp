@@ -30,7 +30,7 @@ namespace ee4308::turtle
         // initializations
         PlannerNodes nodes(costmap_->getSizeInCellsX(), costmap_->getSizeInCellsY()); // init nodes in grid shape
         OpenList open_list; // Frontier
-        RayTracer ray_tracer; // for theta star...
+        // RayTracer ray_tracer; // for theta star...
         // unsigned char test_occupancy = costmap_->getCost(1, 1); // retrieve occupancy
         int start_mx, start_my, goal_mx, goal_my; // init position, goal position
         costmap_->worldToMapEnforceBounds(

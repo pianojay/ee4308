@@ -151,7 +151,7 @@ namespace ee4308::turtle
         }
         
         // 2. get lookahed_pose value, search starting with closest_pose
-        static double lookahead_dist = desired_lookahead_dist_;
+        static double lookahead_dist = desired_lookahead_dist_; // static variable to initialize once
         // static variable to track previous
 
         for (i = closest_i; i < global_plan_.poses.size(); i++) {
@@ -166,18 +166,18 @@ namespace ee4308::turtle
         
         // 3. transformation, curvature
         
-        // double ch=10.0; // curvature threshold
+        double ch=10.0; // curvature threshold
         // double dprox=10.0; // proximity threshold (require d_o, obstacle dista)
-        // double gl=2.0; // lookahead gain
+        double gl=2.0; // lookahead gain
 
         auto [xx, yy] = rptf(lookahead_pose, pose); // Room for optimization.
         double c = 2*yy / (d*d);
         
-        double linear_vel = desired_linear_vel_; // static variable to track previous (?)
+        double linear_vel = desired_linear_vel_;
         
-        // if (ch>std::abs(c)) {linear_vel *= ch/std::abs(c);} // Curvature heuristic: smaller curvature 
-        // // if (d0<dprox) {linear_vel *= d0/dprox;} // Proximity heuristic
-        // lookahead_dist = linear_vel * gl; // Vary lookahed
+        if (ch>std::abs(c)) {linear_vel *= ch/std::abs(c);} // Curvature heuristic: smaller curvature 
+        // if (d0<dprox) {linear_vel *= d0/dprox;} // Proximity heuristic
+        lookahead_dist = linear_vel * gl; // Vary lookahed
 
         linear_vel = std::clamp(linear_vel, 0.1, max_linear_vel_);
         double angular_vel = std::clamp(linear_vel*c, -max_angular_vel_, max_angular_vel_);
