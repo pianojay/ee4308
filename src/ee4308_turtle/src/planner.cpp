@@ -21,17 +21,30 @@ namespace ee4308::turtle
         initParam(node_, plugin_name_ + ".interpolation_distance", interpolation_distance_, 0.05);
         initParam(node_, plugin_name_ + ".sg_half_window", sg_half_window_, 5);
         initParam(node_, plugin_name_ + ".sg_order", sg_order_, 3);
+
+        // Preparation for Savitzky-Golay smoothing
+        // initialize Vandermonde matrix J
+        // did not care about efficiency since it runs only once... (readability)
+        J.resize(2*sg_half_window_+1, sg_order_+1);
+        for (int r=0; r<2*sg_half_window_+1; r++) {
+            for (int c=0; c<sg_order_+1; c++) {
+                J(r, c) = std::pow(-sg_half_window_+r, c); // BEWARE THE INDEX
+            }
+        }
+        // Calculate A = inv(J'J)J'
+        A = (J.transpose() * J).inverse() * J.transpose(); // efficiency is dead now
+        // Obtain first row of A as kernel
+        kernel = A.row(0);
     }
 
     nav_msgs::msg::Path Planner::createPlan(
         const geometry_msgs::msg::PoseStamped &start,
         const geometry_msgs::msg::PoseStamped &goal)
     {
+        // A star
         // initializations
         PlannerNodes nodes(costmap_->getSizeInCellsX(), costmap_->getSizeInCellsY()); // init nodes in grid shape
         OpenList open_list; // Frontier
-        // RayTracer ray_tracer; // for theta star...
-        // unsigned char test_occupancy = costmap_->getCost(1, 1); // retrieve occupancy
         int start_mx, start_my, goal_mx, goal_my; // init position, goal position
         costmap_->worldToMapEnforceBounds(
             start.pose.position.x, start.pose.position.y,
@@ -67,31 +80,23 @@ namespace ee4308::turtle
             }
         }
 
-        // If the while was exited by not breaking: (Triggers Behavior Server???)
-        if (current->mx != goal_mx || current->my != goal_my) {
-            RCLCPP_WARN(node_->get_logger(), "No valid path found!");
-            return nav_msgs::msg::Path();  // Return an empty path instead of fake data
-        }        
+        static std::vector<std::array<int, 2>> coords; // retain previous path. (dangerous use of static?)
 
-        std::vector<std::array<int, 2>> coords;
-        coords.reserve(costmap_->getSizeInCellsX() * costmap_->getSizeInCellsY()); // preallocation
+        // If the while was exited by not breaking
+        if (current->mx != goal_mx || current->my != goal_my) { // negated condition
+            RCLCPP_WARN(node_->get_logger(), "No valid path found!");
+            return writeToPath(coords, goal);  // Return previously valid path to continue...
+        }
+
+        if (coords.capacity() < 256) {
+            coords.reserve(256); // preallocation, perhaps obsolete...
+        }
+        coords.clear();
+
         while (current) { // Go backwards until nullptr
             coords.push_back({current->mx, current->my});
             current = current->parent;
         }
-
-/*         // draws a straight line from goal to start on the grid
-        // mimics how a vector is typically filled when iterating from the goal node to start node.
-        ray_tracer.init(goal_mx, goal_my, start_mx, start_my);
-        // std::vector<std::array<int, 2>> coords;
-        while (rclcpp::ok())
-        {
-            std::array<int, 2> coord = ray_tracer.frontCell();
-            coords.push_back(coord);
-            if (ray_tracer.reached())
-                break; // check reached here so 
-            ray_tracer.next();
-        } */
 
         // reverse the coordinates because the convention for filling nav_msgs::msg::Path is from start to goal.
         std::reverse(coords.begin(), coords.end());
@@ -103,25 +108,45 @@ namespace ee4308::turtle
         std::vector<std::array<int, 2>> coords,
         geometry_msgs::msg::PoseStamped goal)
     {
+        std::vector<std::array<double, 2>> wcoords;
+        wcoords.reserve(coords.size());
+        double wx, wy;
+
+        // convert map coordinates to world coordiantes
+        for (const auto &coord : coords) {
+            costmap_->mapToWorld(coord[0], coord[1], wx, wy);
+            wcoords.push_back({wx, wy});
+        }
+
+        // RCLCPP_INFO(node_->get_logger(), "Before SGsmooth: %zu coords", wcoords.size());
+        // for (const auto &c : wcoords) {
+        //     RCLCPP_INFO(node_->get_logger(), "(%f, %f)", c[0], c[1]); 
+        // }
+
+        // perform Savitzky-Golay smoothing on world coordinates
+        SGsmooth(wcoords);
+
+        // RCLCPP_INFO(node_->get_logger(), "After SGsmooth: %zu coords", wcoords.size());
+        // for (const auto &c : wcoords) {
+        //     RCLCPP_INFO(node_->get_logger(), "(%f, %f)", c[0], c[1]); 
+        // }
+
+        // path to return
         nav_msgs::msg::Path path;
         path.poses.clear();
         path.header.frame_id = global_frame_id_;
         path.header.stamp = node_->now();
 
-        for (const auto &coord : coords)
-        { 
-            // convert map coordinates to world coordiantes
-            double wx, wy;
-            costmap_->mapToWorld(coord[0], coord[1], wx, wy);
-            
-            // push the pose into the messages.
+        // push the pose into the messages.
+        for (const auto &wcoord : wcoords)
+        {
             geometry_msgs::msg::PoseStamped pose; // do not fill the header with timestamp or frame information. 
-            pose.pose.position.x = wx;
-            pose.pose.position.y = wy;
+            pose.pose.position.x = wcoord[0];
+            pose.pose.position.y = wcoord[1];
             pose.pose.orientation.w = 1; // normalized quaternion
             path.poses.push_back(pose);
         }
-        
+
         // push the goal
         goal.header.frame_id = "";  // remove frame id to prevent incorrect transformations.
         goal.header.stamp = rclcpp::Time();  // remove timestamp from header, otherwise there will be time extrapolation issues.
@@ -131,6 +156,34 @@ namespace ee4308::turtle
         return path;
     }
 
+    // ===================== Savitzky-Golay Smoothing ==================
+    void Planner::SGsmooth(std::vector<std::array<double, 2>>& coords) {
+        std::vector<std::array<double, 2>> smoothed;
+        smoothed.reserve(coords.size());
+        int n = coords.size();
+
+        // 1. Padding for original coordinates
+        for (int i = 0; i < sg_half_window_; i++) {
+            coords.insert(coords.begin(), coords.front());
+            coords.push_back(coords.back());
+        }
+
+        // 2. Convert to Eigen matrix
+        Eigen::MatrixXd matrix(coords.size(), 2);
+        for (unsigned i = 0; i < coords.size(); ++i) {
+            matrix(i, 0) = coords[i][0];
+            matrix(i, 1) = coords[i][1];
+        }
+
+        // 3. Convolution
+        for (int i = 0; i < n ; i++) {
+            Eigen::MatrixXd window = matrix.block(i, 0, 2*sg_half_window_+1, 2);
+            Eigen::MatrixXd conv = kernel.transpose() * window; // Curse you Eigen.
+            smoothed.push_back({conv(0, 0), conv(0, 1)});
+        }
+        coords = std::move(smoothed);
+        return;
+    }
 
     void Planner::cleanup()
     {
@@ -187,8 +240,8 @@ namespace ee4308::turtle
     }
 
     // ======================== Heuristic Function ==================
-    unsigned int get_h(PlannerNode *state, int goal_mx, int goal_my) // It has to be O(1) bla bla consistency bla bla
-    {
+    unsigned int get_h(PlannerNode *state, int goal_mx, int goal_my) {
+        // It has to be O(1) bla bla consistency bla bla
         int delx = std::abs(state->mx - goal_mx);
         int dely = std::abs(state->my - goal_my);
         

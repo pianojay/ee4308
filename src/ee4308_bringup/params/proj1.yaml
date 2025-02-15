@@ -25,9 +25,9 @@ controller_server:
       xy_goal_thres: 0.05
       yaw_goal_thres: 0.25
       # custom parameters
-      min_linear_vel: 0.05
-      curvature threshold: 2.2
-      proximity threshold: 1.0
+      min_linear_vel: 0.1 # prevent unwanted stucking (workaround)
+      curvature threshold: 1.3 # measurement from max_access_cost = 159; is this enough?
+      proximity threshold: 0.05
       lookahead gain: 1.0
 
 
@@ -38,7 +38,7 @@ planner_server:
     planner_plugins: ["GridBased"]
     GridBased:
       plugin: "ee4308::turtle::Planner"
-      max_access_cost: 127 # 255
+      max_access_cost: 159 # 255
       interpolation_distance: 0.05
       sg_half_window: 5
       sg_order: 3
