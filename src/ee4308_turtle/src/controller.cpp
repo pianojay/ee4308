@@ -44,11 +44,33 @@ namespace ee4308::turtle
         initParam(node_, plugin_name_ + ".max_linear_vel", max_linear_vel_, 0.22); // bot spec
         initParam(node_, plugin_name_ + ".xy_goal_thres", xy_goal_thres_, 0.05); // bot spec
         initParam(node_, plugin_name_ + ".yaw_goal_thres", yaw_goal_thres_, 0.25); // bot spec
+        // Custom parameters (modify in proj1.yaml)
+        initParam(node_, plugin_name_ + ".min_linear_vel", min_linear_vel_, 0.05);
+        initParam(node_, plugin_name_ + ".curvature threshold", ch_, 10.0);
+        initParam(node_, plugin_name_ + ".proximity threshold", dprox_, 0.5);
+        initParam(node_, plugin_name_ + ".lookahead gain", gl_, 2.0);
 
         // initialize topics
-        // sub_scan_ = node_->create_subscription<some msg type>(
-        //     "some topic", rclcpp::SensorDataQoS(),
-        //     std::bind(&Controller::some_callback, this, std::placeholders::_1));
+        // Subscriber:
+        sub_scan_ = node_->create_subscription<sensor_msgs::msg::LaserScan>(
+            // Listen to topic "/scan"
+            "/scan", rclcpp::SensorDataQoS(), // with QoS
+            // Run message processor (scan_callback) when recieved a message.
+            std::bind(&Controller::scan_callback, this, std::placeholders::_1)
+            // Pass `this` as its first argument
+        );
+    }
+
+    // Message Processor
+    // https://docs.ros.org/en/ros2_packages/humble/api/sensor_msgs/interfaces/msg/LaserScan.html
+    void Controller::scan_callback(sensor_msgs::msg::LaserScan::SharedPtr msg) {
+        d0 = INFINITY; // distance to the closest obstacle
+        for (float range : msg->ranges) {
+            if (msg->range_min <= range && range <= msg->range_max) {  // Preprocessing
+                d0 = std::min(d0, range);
+            }
+        }
+        return;
     }
 
     double l2d(
@@ -133,7 +155,7 @@ namespace ee4308::turtle
 
         // Now, the main body of pure pursuit.
 
-        // 1. get closest_pose index, while creating distances
+        // 1. get closest pose index, while calculating distances
         std::vector<double> distances;
         distances.reserve(global_plan_.poses.size());  // Preallocate memory
         
@@ -151,7 +173,7 @@ namespace ee4308::turtle
         }
         
         // 2. get lookahed_pose value, search starting with closest_pose
-        static double lookahead_dist = desired_lookahead_dist_; // static variable to initialize once
+        static double lookahead_dist = desired_lookahead_dist_; // initialize once
         // static variable to track previous
 
         for (i = closest_i; i < global_plan_.poses.size(); i++) {
@@ -165,22 +187,29 @@ namespace ee4308::turtle
         geometry_msgs::msg::PoseStamped lookahead_pose = global_plan_.poses[lookahead_i];
         
         // 3. transformation, curvature
-        
-        double ch=10.0; // curvature threshold
-        // double dprox=10.0; // proximity threshold (require d_o, obstacle dista)
-        double gl=2.0; // lookahead gain
-
         auto [xx, yy] = rptf(lookahead_pose, pose); // Room for optimization.
         double c = 2*yy / (d*d);
         
+        // 4. Attenuate linear velocity for heuristics
+        // Refer the custom initParams: ch_, dprox_, gl
         double linear_vel = desired_linear_vel_;
-        
-        if (ch>std::abs(c)) {linear_vel *= ch/std::abs(c);} // Curvature heuristic: smaller curvature 
-        // if (d0<dprox) {linear_vel *= d0/dprox;} // Proximity heuristic
-        lookahead_dist = linear_vel * gl; // Vary lookahed
+        // Curvature heuristic: For large curvature, inverse proportion
+        if (std::abs(c)>ch_) {linear_vel *= ch_/std::abs(c);}
+        // Proximity heuristic: For close distance, proportionate
+        if (d0<dprox_) {linear_vel *= (d0)/dprox_;}
+        // clamp for safety measure
+        linear_vel = std::clamp(linear_vel, min_linear_vel_, max_linear_vel_);
 
-        linear_vel = std::clamp(linear_vel, 0.1, max_linear_vel_);
-        double angular_vel = std::clamp(linear_vel*c, -max_angular_vel_, max_angular_vel_);
+        // 5. get angular velocity
+        double angular_vel = linear_vel*c;
+        // clamp; if it exceeds to be clamped then rewrite linear velocity.
+        if (std::abs(angular_vel)>max_angular_vel_) {
+            angular_vel = std::clamp(angular_vel, -max_angular_vel_, max_angular_vel_);
+            linear_vel = std::clamp(angular_vel/c, min_linear_vel_, max_linear_vel_);
+        }
+
+        // Set new lookahed distance for next loop
+        lookahead_dist = linear_vel * gl_; // Vary lookahed
 
         RCLCPP_INFO_STREAM(node_->get_logger(),
            "Publishing: v = " << linear_vel << ", c = " << c);
