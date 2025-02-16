@@ -11,7 +11,7 @@ namespace ee4308::turtle
     void Controller::activate() { RCLCPP_INFO_STREAM(node_->get_logger(), "Activating plugin " << plugin_name_ << " of type ee4308::turtle::Controller"); }
 
     void Controller::deactivate() { RCLCPP_INFO_STREAM(node_->get_logger(), "Deactivating plugin " << plugin_name_ << " of type ee4308::turtle::Controller"); }
-    
+
     void Controller::setSpeedLimit(const double &speed_limit, const bool &percentage)
     {
         (void)speed_limit;
@@ -158,12 +158,13 @@ namespace ee4308::turtle
         // 1. get closest pose index, while calculating distances
         std::vector<double> distances;
         distances.reserve(global_plan_.poses.size());  // Preallocate memory
-        
+        // Comment: We only ever use 'distances[lookahead_i]', so we could just store that rather than the whole vector.
+
         size_t i = 0;
         int closest_i = 0;
         int lookahead_i = global_plan_.poses.size() - 1;
         double min_dist = std::numeric_limits<double>::max();
-        
+
         for (; i < global_plan_.poses.size(); i++) {
             double dist = l2d(global_plan_.poses[i], pose);
             distances.push_back(dist);
@@ -171,10 +172,11 @@ namespace ee4308::turtle
                 min_dist = dist; closest_i = i;
             }
         }
-        
+
         // 2. get lookahed_pose value, search starting with closest_pose
         static double lookahead_dist = desired_lookahead_dist_; // initialize once
         // static variable to track previous
+        // Comment: Better to have lookahead_dist as a member variable?
 
         for (i = closest_i; i < global_plan_.poses.size(); i++) {
             if (distances[i] > lookahead_dist) {
@@ -185,11 +187,15 @@ namespace ee4308::turtle
 
         // Assign lookahead pose
         geometry_msgs::msg::PoseStamped lookahead_pose = global_plan_.poses[lookahead_i];
-        
+
         // 3. transformation, curvature
         auto [xx, yy] = rptf(lookahead_pose, pose); // Room for optimization.
-        double c = 2*yy / (d*d);
-        
+        if (std::abs(d) < 1e-6) {
+            c = 0;  // Avoid division by zero
+        } else {
+            c = 2 * yy / (d * d);
+        }
+
         // 4. Attenuate linear velocity for heuristics
         // Refer the custom initParams: ch_, dprox_, gl
         double linear_vel = desired_linear_vel_;
@@ -205,6 +211,9 @@ namespace ee4308::turtle
         // clamp; if it exceeds to be clamped then rewrite linear velocity.
         if (std::abs(angular_vel)>max_angular_vel_) {
             angular_vel = std::clamp(angular_vel, -max_angular_vel_, max_angular_vel_);
+            if (std::abs(c) < 1e-6) {
+                c = 1e-6;  // Avoid division by zero
+            }
             linear_vel = std::clamp(angular_vel/c, min_linear_vel_, max_linear_vel_);
         }
 

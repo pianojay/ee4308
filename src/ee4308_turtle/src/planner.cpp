@@ -81,6 +81,7 @@ namespace ee4308::turtle
         }
 
         static std::vector<std::array<int, 2>> coords; // retain previous path. (dangerous use of static?)
+        // Comment: In general I would prefer to use member variables instead of static variables.
 
         // If the while was exited by not breaking
         if (current->mx != goal_mx || current->my != goal_my) { // negated condition
@@ -120,7 +121,7 @@ namespace ee4308::turtle
 
         // RCLCPP_INFO(node_->get_logger(), "Before SGsmooth: %zu coords", wcoords.size());
         // for (const auto &c : wcoords) {
-        //     RCLCPP_INFO(node_->get_logger(), "(%f, %f)", c[0], c[1]); 
+        //     RCLCPP_INFO(node_->get_logger(), "(%f, %f)", c[0], c[1]);
         // }
 
         // perform Savitzky-Golay smoothing on world coordinates
@@ -128,7 +129,7 @@ namespace ee4308::turtle
 
         // RCLCPP_INFO(node_->get_logger(), "After SGsmooth: %zu coords", wcoords.size());
         // for (const auto &c : wcoords) {
-        //     RCLCPP_INFO(node_->get_logger(), "(%f, %f)", c[0], c[1]); 
+        //     RCLCPP_INFO(node_->get_logger(), "(%f, %f)", c[0], c[1]);
         // }
 
         // path to return
@@ -140,7 +141,7 @@ namespace ee4308::turtle
         // push the pose into the messages.
         for (const auto &wcoord : wcoords)
         {
-            geometry_msgs::msg::PoseStamped pose; // do not fill the header with timestamp or frame information. 
+            geometry_msgs::msg::PoseStamped pose; // do not fill the header with timestamp or frame information.
             pose.pose.position.x = wcoord[0];
             pose.pose.position.y = wcoord[1];
             pose.pose.orientation.w = 1; // normalized quaternion
@@ -201,7 +202,7 @@ namespace ee4308::turtle
     }
 
 
-    // ====================== Planner Node =================== // state representation->(mx, my, f, g, h, parent, expanded)  
+    // ====================== Planner Node =================== // state representation->(mx, my, f, g, h, parent, expanded)
     PlannerNode::PlannerNode(int mx, int my) : mx(mx), my(my) {} // init with position
 
     // ======================= Open List Implemetations =========== // Frontier (priority queue, pq)
@@ -244,7 +245,7 @@ namespace ee4308::turtle
         // It has to be O(1) bla bla consistency bla bla
         int delx = std::abs(state->mx - goal_mx);
         int dely = std::abs(state->my - goal_my);
-        
+
         // return 0*delx + 0*dely; // UCS
         // return delx + dely; // l1 norm distance
         return std::max(delx, dely) * 1000 + std::min(delx, dely) * 414; // Octile distance

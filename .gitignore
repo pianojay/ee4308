@@ -10,3 +10,4 @@ install/
 log/
 mybld
 test
+*.DS_Store
