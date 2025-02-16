@@ -190,6 +190,7 @@ namespace ee4308::turtle
 
         // 3. transformation, curvature
         auto [xx, yy] = rptf(lookahead_pose, pose); // Room for optimization.
+        double c;
         if (std::abs(d) < 1e-6) {
             c = 0;  // Avoid division by zero
         } else {
