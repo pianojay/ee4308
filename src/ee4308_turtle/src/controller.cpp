@@ -50,6 +50,9 @@ namespace ee4308::turtle
         initParam(node_, plugin_name_ + ".proximity threshold", dprox_, 0.5);
         initParam(node_, plugin_name_ + ".lookahead gain", gl_, 2.0);
 
+        // initialize once
+        lookahead_dist = desired_lookahead_dist_;
+
         // initialize topics
         // Subscriber:
         sub_scan_ = node_->create_subscription<sensor_msgs::msg::LaserScan>(
@@ -159,6 +162,7 @@ namespace ee4308::turtle
         std::vector<double> distances;
         distances.reserve(global_plan_.poses.size());  // Preallocate memory
         // Comment: We only ever use 'distances[lookahead_i]', so we could just store that rather than the whole vector.
+        // No, we need to check for minimum value too, which requires distances[] anyways.
 
         size_t i = 0;
         int closest_i = 0;
@@ -174,10 +178,7 @@ namespace ee4308::turtle
         }
 
         // 2. get lookahed_pose value, search starting with closest_pose
-        static double lookahead_dist = desired_lookahead_dist_; // initialize once
-        // static variable to track previous
-        // Comment: Better to have lookahead_dist as a member variable?
-
+        // lookahead_dist is retained from previous call.
         for (i = closest_i; i < global_plan_.poses.size(); i++) {
             if (distances[i] > lookahead_dist) {
                 lookahead_i = i; break;
@@ -220,6 +221,7 @@ namespace ee4308::turtle
 
         // Set new lookahed distance for next loop
         lookahead_dist = linear_vel * gl_; // Vary lookahed
+        // Maybe gl_ should be a direct function of curvature to properly regularize
 
         RCLCPP_INFO_STREAM(node_->get_logger(),
            "Publishing: v = " << linear_vel << ", c = " << c);

@@ -41,10 +41,11 @@ namespace ee4308::turtle
         const geometry_msgs::msg::PoseStamped &start,
         const geometry_msgs::msg::PoseStamped &goal)
     {
+        // Changes for lazy theta star: PlannerNode->f, g to double, get_h, cost function, parent check, parent updating
         // A star
         // initializations
         PlannerNodes nodes(costmap_->getSizeInCellsX(), costmap_->getSizeInCellsY()); // init nodes in grid shape
-        OpenList open_list; // Frontier
+        OpenList open_list; // Frontier (given the consistency, there will be no re-expanding.)
         int start_mx, start_my, goal_mx, goal_my; // init position, goal position
         costmap_->worldToMapEnforceBounds(
             start.pose.position.x, start.pose.position.y,
@@ -63,7 +64,7 @@ namespace ee4308::turtle
         std::vector<std::pair<int, int>> directions = {{1, 0}, {-1, 0}, {0, 1}, {0, -1},
                                                        {1, 1}, {-1, 1}, {1, -1}, {-1, -1}};
 
-        PlannerNode *current = nullptr;
+        PlannerNode *current = nullptr; // for compiler
         while (!open_list.empty()) {
             current = open_list.pop();
             if (current->mx == goal_mx && current->my == goal_my) break; // isgoal
@@ -79,14 +80,15 @@ namespace ee4308::turtle
                 }
             }
         }
+        // A star done.
 
-        static std::vector<std::array<int, 2>> coords; // retain previous path. (dangerous use of static?)
-        // Comment: In general I would prefer to use member variables instead of static variables.
+        // The path from A star will be stored in member variable `coords`.
+        // It is accessed in createPlan and writeToPath.
 
         // If the while was exited by not breaking
         if (current->mx != goal_mx || current->my != goal_my) { // negated condition
             RCLCPP_WARN(node_->get_logger(), "No valid path found!");
-            return writeToPath(coords, goal);  // Return previously valid path to continue...
+            return writeToPath(goal);  // Return previously valid path to continue...
         }
 
         if (coords.capacity() < 256) {
@@ -102,12 +104,10 @@ namespace ee4308::turtle
         // reverse the coordinates because the convention for filling nav_msgs::msg::Path is from start to goal.
         std::reverse(coords.begin(), coords.end());
 
-        return writeToPath(coords, goal);
+        return writeToPath(goal);
     }
 
-    nav_msgs::msg::Path Planner::writeToPath(
-        std::vector<std::array<int, 2>> coords,
-        geometry_msgs::msg::PoseStamped goal)
+    nav_msgs::msg::Path Planner::writeToPath(geometry_msgs::msg::PoseStamped goal)
     {
         std::vector<std::array<double, 2>> wcoords;
         wcoords.reserve(coords.size());
@@ -119,18 +119,8 @@ namespace ee4308::turtle
             wcoords.push_back({wx, wy});
         }
 
-        // RCLCPP_INFO(node_->get_logger(), "Before SGsmooth: %zu coords", wcoords.size());
-        // for (const auto &c : wcoords) {
-        //     RCLCPP_INFO(node_->get_logger(), "(%f, %f)", c[0], c[1]);
-        // }
-
         // perform Savitzky-Golay smoothing on world coordinates
         SGsmooth(wcoords);
-
-        // RCLCPP_INFO(node_->get_logger(), "After SGsmooth: %zu coords", wcoords.size());
-        // for (const auto &c : wcoords) {
-        //     RCLCPP_INFO(node_->get_logger(), "(%f, %f)", c[0], c[1]);
-        // }
 
         // path to return
         nav_msgs::msg::Path path;
@@ -138,7 +128,7 @@ namespace ee4308::turtle
         path.header.frame_id = global_frame_id_;
         path.header.stamp = node_->now();
 
-        // push the pose into the messages.
+        // push the pose into the message in correct form.
         for (const auto &wcoord : wcoords)
         {
             geometry_msgs::msg::PoseStamped pose; // do not fill the header with timestamp or frame information.
@@ -159,12 +149,14 @@ namespace ee4308::turtle
 
     // ===================== Savitzky-Golay Smoothing ==================
     void Planner::SGsmooth(std::vector<std::array<double, 2>>& coords) {
+        // Assumed that inputs are regularly spaced.
         std::vector<std::array<double, 2>> smoothed;
         smoothed.reserve(coords.size());
         int n = coords.size();
+        int i;
 
         // 1. Padding for original coordinates
-        for (int i = 0; i < sg_half_window_; i++) {
+        for (i = 0; i < sg_half_window_; i++) {
             coords.insert(coords.begin(), coords.front());
             coords.push_back(coords.back());
         }
@@ -177,7 +169,7 @@ namespace ee4308::turtle
         }
 
         // 3. Convolution
-        for (int i = 0; i < n ; i++) {
+        for (i = 0; i < n ; i++) {
             Eigen::MatrixXd window = matrix.block(i, 0, 2*sg_half_window_+1, 2);
             Eigen::MatrixXd conv = kernel.transpose() * window; // Curse you Eigen.
             smoothed.push_back({conv(0, 0), conv(0, 1)});

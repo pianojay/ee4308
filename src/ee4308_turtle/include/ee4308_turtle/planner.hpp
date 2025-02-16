@@ -97,7 +97,10 @@ namespace ee4308::turtle
         Eigen::MatrixXd A;
         Eigen::VectorXd kernel;
 
-        nav_msgs::msg::Path writeToPath(std::vector<std::array<int, 2>> coords, geometry_msgs::msg::PoseStamped goal);
+        // path storage: used for createPlan and writeToPath
+        std::vector<std::array<int, 2>> coords;
+
+        nav_msgs::msg::Path writeToPath(geometry_msgs::msg::PoseStamped goal);
     
         // ===================== Savitzky-Golay Smoothing ===============================
         void SGsmooth(std::vector<std::array<double, 2>>& coords);

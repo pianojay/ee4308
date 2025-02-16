@@ -76,6 +76,9 @@ namespace ee4308::turtle
         double dprox_;
         double gl_;
 
+        // retain modified value from previous call
+        double lookahead_dist;
+
         // topics 
         nav_msgs::msg::Path global_plan_;
         // store data extracted from message

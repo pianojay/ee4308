@@ -40,8 +40,8 @@ planner_server:
       plugin: "ee4308::turtle::Planner"
       max_access_cost: 159 # 255
       interpolation_distance: 0.05
-      sg_half_window: 5
-      sg_order: 3
+      sg_half_window: 5 # 5; >=3;
+      sg_order: 3 # 3; Higher = more detailed (Too high then matrix explodes)
   
 map_server:
   ros__parameters:
