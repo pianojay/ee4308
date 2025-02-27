@@ -93,6 +93,8 @@ namespace ee4308::turtle
         int sg_half_window_;
         int sg_order_;
 
+        unsigned int max_access_cost_U_;
+
         Eigen::MatrixXd J;
         Eigen::MatrixXd A;
         Eigen::VectorXd kernel;

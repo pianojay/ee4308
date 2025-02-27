@@ -22,6 +22,8 @@ namespace ee4308::turtle
         initParam(node_, plugin_name_ + ".sg_half_window", sg_half_window_, 5);
         initParam(node_, plugin_name_ + ".sg_order", sg_order_, 3);
 
+        max_access_cost_U_ = static_cast<unsigned int>(max_access_cost_);
+
         // Preparation for Savitzky-Golay smoothing
         // initialize Vandermonde matrix J
         // did not care about efficiency since it runs only once... (readability)
@@ -70,9 +72,13 @@ namespace ee4308::turtle
             if (current->mx == goal_mx && current->my == goal_my) break; // isgoal
             for (const auto& [dx, dy]: directions) {
                 auto successor = nodes.getNode(current->mx + dx, current->my + dy);
-                if (successor && costmap_->getCost(successor->mx, successor->my) < max_access_cost_) { // out of bounds
-                    if (current->g + (dx&&dy?1414:1000) < successor->g) {
-                        successor->g = current->g + (dx&&dy?1414:1000);
+                if (successor && costmap_->getCost(successor->mx, successor->my) < std::max(max_access_cost_U_, current->f)) { // out of bounds
+                    unsigned cost = costmap_->getCost(successor->mx, successor->my);
+                    unsigned threshold = std::max(max_access_cost_U_, costmap_->getCost(current->mx, current->my));
+                    if (current->g + (cost+1)*(dx&&dy?1414:1000) < successor->g) {
+                        successor->g = current->g + (cost+1)*(dx&&dy?1414:1000);
+                    // if (current->g + (dx&&dy?1414:1000) < successor->g) {
+                        // successor->g = current->g + (dx&&dy?1414:1000);
                         successor->f = successor->g + get_h(successor, goal_mx, goal_my);
                         successor->parent = current;
                         open_list.queue(successor);
@@ -85,7 +91,7 @@ namespace ee4308::turtle
         // The path from A star will be stored in member variable `coords`.
         // It is accessed in createPlan and writeToPath.
 
-        // If the while was exited by not breaking
+        // If the while was exited by not breaking (failsafe mechanism)
         if (current->mx != goal_mx || current->my != goal_my) { // negated condition
             RCLCPP_WARN(node_->get_logger(), "No valid path found!");
             return writeToPath(goal);  // Return previously valid path to continue...
