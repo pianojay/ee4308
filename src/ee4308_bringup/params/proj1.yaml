@@ -25,10 +25,12 @@ controller_server:
       xy_goal_thres: 0.05
       yaw_goal_thres: 0.25
       # custom parameters
-      min_linear_vel: 0.0 # prevent unwanted stucking (workaround)
-      curvature threshold: 5.0 # 1.0/0.2
-      proximity threshold: 0.05
-      lookahead gain: 1.0
+      min_linear_vel: 0.02 # prevent unwanted stopping
+      curvature threshold: 5.0 # start from 1.0/0.2; 10.0 makes nice turn
+      proximity threshold: 0.1 
+      lookahead gain: 0.85 # if too large, bad curve. if too small, oscillation. 1.0~0.5)
+      # curvature threshold and lookahed gain are related.
+      # look further, then you can be more sensitive to upcoming curves.
 
 
 planner_server:
@@ -40,8 +42,9 @@ planner_server:
       plugin: "ee4308::turtle::Planner"
       max_access_cost: 200 # 255
       interpolation_distance: 0.05
-      sg_half_window: 5 # 5; >=3;
-      sg_order: 3 # 3; Higher = more detailed (Too high then matrix explodes)
+      sg_half_window: 10 # 5; >=3; broad smoothing to regulate local fluctuation
+      sg_order: 3 # 3; Higher = more detailed (+ matrix explodes);
+      # 3 is enough to compensate jerks (change in linear acceleration)
   
 map_server:
   ros__parameters:

@@ -205,7 +205,11 @@ namespace ee4308::turtle
     PlannerNode::PlannerNode(int mx, int my) : mx(mx), my(my) {} // init with position
 
     // ======================= Open List Implemetations =========== // Frontier (priority queue, pq)
-    bool OpenListComparator::operator()(PlannerNode *l, PlannerNode *r) const { return l->f > r->f; }
+    bool OpenListComparator::operator()(PlannerNode *l, PlannerNode *r) const {
+        // consistent tie-breaker to prevent excessive fluctuation
+        if (l->f == r->f) return l->g>r->g;
+        return l->f > r->f;
+    }
 
     void OpenList::queue(PlannerNode *node) { pq.push(node); }
 
