@@ -223,8 +223,8 @@ namespace ee4308::turtle
         lookahead_dist = linear_vel * gl_; // Vary lookahed
         // Maybe gl_ should be a direct function of curvature to properly regularize
 
-        RCLCPP_INFO_STREAM(node_->get_logger(),
-           "Publishing: v = " << linear_vel << ", c = " << c);
+        // RCLCPP_INFO_STREAM(node_->get_logger(),
+        //    "Publishing: v = " << linear_vel << ", c = " << c);
         return writeCmdVel(linear_vel, angular_vel);
     }
 

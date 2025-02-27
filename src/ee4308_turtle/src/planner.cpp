@@ -72,16 +72,16 @@ namespace ee4308::turtle
             if (current->mx == goal_mx && current->my == goal_my) break; // isgoal
             for (const auto& [dx, dy]: directions) {
                 auto successor = nodes.getNode(current->mx + dx, current->my + dy);
-                if (successor && costmap_->getCost(successor->mx, successor->my) < std::max(max_access_cost_U_, current->f)) { // out of bounds
+                if (successor) { // within grid
                     unsigned cost = costmap_->getCost(successor->mx, successor->my);
-                    unsigned threshold = std::max(max_access_cost_U_, costmap_->getCost(current->mx, current->my));
-                    if (current->g + (cost+1)*(dx&&dy?1414:1000) < successor->g) {
-                        successor->g = current->g + (cost+1)*(dx&&dy?1414:1000);
-                    // if (current->g + (dx&&dy?1414:1000) < successor->g) {
-                        // successor->g = current->g + (dx&&dy?1414:1000);
-                        successor->f = successor->g + get_h(successor, goal_mx, goal_my);
-                        successor->parent = current;
-                        open_list.queue(successor);
+                    unsigned threshold = max_access_cost_U_;
+                    if (cost <= threshold) { // not an obstacle or decreasing
+                        if (current->g + (cost+1)*(dx!=0&&dy!=0?1414:1000) < successor->g) {
+                            successor->g = current->g + (cost+1)*(dx!=0&&dy!=0?1414:1000);
+                            successor->f = successor->g + get_h(successor, goal_mx, goal_my);
+                            successor->parent = current;
+                            open_list.queue(successor);
+                        }
                     }
                 }
             }
@@ -92,6 +92,7 @@ namespace ee4308::turtle
         // It is accessed in createPlan and writeToPath.
 
         // If the while was exited by not breaking (failsafe mechanism)
+        // Only works if the path does generate correctly
         if (current->mx != goal_mx || current->my != goal_my) { // negated condition
             RCLCPP_WARN(node_->get_logger(), "No valid path found!");
             return writeToPath(goal);  // Return previously valid path to continue...
