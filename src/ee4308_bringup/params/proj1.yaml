@@ -41,7 +41,7 @@ planner_server:
     planner_plugins: ["GridBased"]
     GridBased:
       plugin: "ee4308::turtle::Planner"
-      max_access_cost: 200 # 255
+      max_access_cost: 252 # 255
       interpolation_distance: 0.05
       sg_half_window: 10 # 5; >=3; broad smoothing to regulate local fluctuation
       sg_order: 3 # 3; Higher = more detailed (+ matrix explodes);
