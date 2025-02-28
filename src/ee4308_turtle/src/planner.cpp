@@ -16,9 +16,9 @@ namespace ee4308::turtle
         global_frame_id_ = costmap_ros->getGlobalFrameID();
 
         // initialize parameters
-        initParam(node_, plugin_name_ + ".max_access_cost", max_access_cost_, 255);
+        initParam(node_, plugin_name_ + ".max_access_cost", max_access_cost_, 252);
         initParam(node_, plugin_name_ + ".interpolation_distance", interpolation_distance_, 0.05);
-        initParam(node_, plugin_name_ + ".sg_half_window", sg_half_window_, 5);
+        initParam(node_, plugin_name_ + ".sg_half_window", sg_half_window_, 10);
         initParam(node_, plugin_name_ + ".sg_order", sg_order_, 3);
 
         // Preparation for Savitzky-Golay smoothing

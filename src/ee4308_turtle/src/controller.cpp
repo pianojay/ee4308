@@ -38,18 +38,18 @@ namespace ee4308::turtle
         // The following input parameters are accessible by the function.
         // Some are ROS2 parameters that can be tuned from the parameter file,
         // except for fixed parameters that must not be adjusted.
-        initParam(node_, plugin_name_ + ".desired_linear_vel", desired_linear_vel_, 0.2); // Tune
-        initParam(node_, plugin_name_ + ".desired_lookahead_dist", desired_lookahead_dist_, 0.4); // Tune
-        initParam(node_, plugin_name_ + ".max_angular_vel", max_angular_vel_, 1.0); // bot spec
-        initParam(node_, plugin_name_ + ".max_linear_vel", max_linear_vel_, 0.22); // bot spec
-        initParam(node_, plugin_name_ + ".xy_goal_thres", xy_goal_thres_, 0.05); // bot spec
-        initParam(node_, plugin_name_ + ".yaw_goal_thres", yaw_goal_thres_, 0.25); // bot spec
-        // Custom parameters (modify in proj1.yaml)
-        initParam(node_, plugin_name_ + ".min_angular_vel", min_angular_vel_, 0.1);
-        initParam(node_, plugin_name_ + ".min_linear_vel", min_linear_vel_, 0.05);
-        initParam(node_, plugin_name_ + ".curvature threshold", c_thresh_, 10.0);
-        initParam(node_, plugin_name_ + ".proximity threshold", prox_thresh_, 0.5);
-        initParam(node_, plugin_name_ + ".lookahead gain", lookdist_gain_, 2.0);
+        initParam(node_, plugin_name_ + ".desired_linear_vel", desired_linear_vel_, 0.2);
+        initParam(node_, plugin_name_ + ".desired_lookahead_dist", desired_lookahead_dist_, 0.4);
+        initParam(node_, plugin_name_ + ".max_angular_vel", max_angular_vel_, 1.0);
+        initParam(node_, plugin_name_ + ".max_linear_vel", max_linear_vel_, 0.22);
+        initParam(node_, plugin_name_ + ".xy_goal_thres", xy_goal_thres_, 0.05);
+        initParam(node_, plugin_name_ + ".yaw_goal_thres", yaw_goal_thres_, 0.25);
+        // custom parameters
+        initParam(node_, plugin_name_ + ".min_angular_vel", min_angular_vel_, 0.3);
+        initParam(node_, plugin_name_ + ".min_linear_vel", min_linear_vel_, 0.0);
+        initParam(node_, plugin_name_ + ".curvature threshold", c_thresh_, 5.0);
+        initParam(node_, plugin_name_ + ".proximity threshold", prox_thresh_, 0.1);
+        initParam(node_, plugin_name_ + ".lookahead gain", lookdist_gain_, 0.85);
 
         // initialize once for start
         lookahead_dist = desired_lookahead_dist_;
