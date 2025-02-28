@@ -19,23 +19,23 @@ Modifications will require re-building with colcon build.
 
 namespace ee4308::turtle
 {
-    // Four custom helper functions!!
+    // Three custom helper functions.
+    // l2 distance between two pose
     double l2_distance(
         const geometry_msgs::msg::PoseStamped &p_a,
         const geometry_msgs::msg::PoseStamped &p_b);
 
-    double yaw_subtract(
+    // (orientation) yaw subtraction between two pose
+    double yaw_subtract( 
         const geometry_msgs::msg::PoseStamped &p_a,
         const geometry_msgs::msg::PoseStamped &p_b);
 
-    std::pair<double, double> ref_transform(
+    // world coordinate (p_l) to robot coordinate (p_r) transformation
+    std::pair<double, double> ref_transform( 
         const geometry_msgs::msg::PoseStamped &p_l,
         const geometry_msgs::msg::PoseStamped &p_r);
+    // End of custom helper functions.
 
-    std::pair<double, double> ref_transform2(
-        const geometry_msgs::msg::PoseStamped &p_l,
-        const geometry_msgs::msg::PoseStamped &p_r);
-    // End of helper functions
     class Controller : public nav2_core::Controller
     {
     public:
@@ -70,27 +70,33 @@ namespace ee4308::turtle
         double max_linear_vel_;
         double xy_goal_thres_;
         double yaw_goal_thres_;
-        // custom parameters
-        double min_angular_vel_;
-        double min_linear_vel_;
-        double curv_h_;
-        double dprox_;
-        double look_gain_;
 
-        // retain modified value from previous call
+        // custom parameters
+        double min_angular_vel_;    // used for orientation control
+        double min_linear_vel_;     // used for debugging (prevent stuck)
+        double c_thresh_;           // curvature threshold
+        double prox_thresh_;        // proximity threshold
+        double lookdist_gain_;      // lookahead distance gain
+
+
+        // Member variable to retain modified lookahead distance value
+        // from previous computeVelocityCommands() call:
         double lookahead_dist;
 
-        // topics 
-        nav_msgs::msg::Path global_plan_;
-        // store data extracted from message
-        // std::vector<float> scan_ranges_;
+        // message subscriber
+        rclcpp::Subscription<sensor_msgs::msg::LaserScan>::SharedPtr sub_scan_;
 
-        // scan_callback writes minimum distance
-        // later used in computeVelocityCommands
-        float d0;
-        
-        rclcpp::Subscription<sensor_msgs::msg::LaserScan>::SharedPtr sub_scan_; // message subscriber
-        void scan_callback(sensor_msgs::msg::LaserScan::SharedPtr msg); // message processor
+        // message processor
+        void scan_callback(sensor_msgs::msg::LaserScan::SharedPtr msg);
+
+        // store data extracted from LaserScan message
+        nav_msgs::msg::Path global_plan_;
+
+        // minimum obstacle proximity
+        float prox_0;
+        // scan_callback() writes minimum proximity;
+        // later used in computeVelocityCommands()
+
 
         // other "private" functions
         geometry_msgs::msg::TwistStamped writeCmdVel(double linear_vel, double angular_vel);

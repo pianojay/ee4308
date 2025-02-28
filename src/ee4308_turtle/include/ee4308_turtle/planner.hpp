@@ -18,20 +18,22 @@
 
 namespace ee4308::turtle
 {
-    // ====================== Planner Node ===================
+    // ======== Planner Node ========
     struct PlannerNode
     {
-        unsigned int f = -1U;
-        unsigned int g = -1U;
-        // We calculate heuristic cost (h) with get_h()
+        // use scaled unsigned instead of double for computational efficinency
+        // Initialized as largest unsigned integer
+        unsigned int f = -1U; // total cost (heuristic + prior)
+        unsigned int g = -1U; // prior cost
         PlannerNode *parent = nullptr;
+        // Position in PlannerNodes:
         int mx = -1;
         int my = -1;
 
         PlannerNode(int mx, int my);
     };
 
-    // ======================= Open List ===========================
+    // ======== Open List ========
     struct OpenListComparator
     {
         bool operator()(PlannerNode *l, PlannerNode *r) const;
@@ -48,7 +50,7 @@ namespace ee4308::turtle
         bool empty() const;
     };
 
-    // ======================== Nodes ===============================
+    // ======== Nodes ========
     class PlannerNodes
     {
     private:
@@ -60,7 +62,7 @@ namespace ee4308::turtle
         PlannerNode *getNode(int mx, int my);
     };
 
-    // ======================== Nav2 Planner Plugin ===============================
+    // ======== Nav2 Planner Plugin ========
     class Planner : public nav2_core::GlobalPlanner
     {
     public:
@@ -95,16 +97,18 @@ namespace ee4308::turtle
         // Savitzky-Golay Smoothing kernal; Calculated in configure
         Eigen::VectorXd kernel;
 
-        // path storage: used by createPlan and writeToPath
+        // member variable: store fail-safe backup path
+        // used by createPlan and writeToPath
         std::vector<std::array<int, 2>> coords;
 
         // pass only `goal` as an argument
         nav_msgs::msg::Path writeToPath(geometry_msgs::msg::PoseStamped goal);
     
-        // ===================== Savitzky-Golay Smoothing ===============================
+        // ======== Savitzky-Golay Smoothing ========
         void SGsmooth(std::vector<std::array<double, 2>>& coords);
     };
 
-    // ===================== Heuristic Function ===============================
+    // ======== Heuristic Function ========
+    // Octile distance heuristic
     unsigned int get_h(PlannerNode *state, int goal_mx, int goal_my);
 }

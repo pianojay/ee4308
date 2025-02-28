@@ -47,11 +47,11 @@ namespace ee4308::turtle
         // Custom parameters (modify in proj1.yaml)
         initParam(node_, plugin_name_ + ".min_angular_vel", min_angular_vel_, 0.1);
         initParam(node_, plugin_name_ + ".min_linear_vel", min_linear_vel_, 0.05);
-        initParam(node_, plugin_name_ + ".curvature threshold", curv_h_, 10.0);
-        initParam(node_, plugin_name_ + ".proximity threshold", dprox_, 0.5);
-        initParam(node_, plugin_name_ + ".lookahead gain", look_gain_, 2.0);
+        initParam(node_, plugin_name_ + ".curvature threshold", c_thresh_, 10.0);
+        initParam(node_, plugin_name_ + ".proximity threshold", prox_thresh_, 0.5);
+        initParam(node_, plugin_name_ + ".lookahead gain", lookdist_gain_, 2.0);
 
-        // initialize once
+        // initialize once for start
         lookahead_dist = desired_lookahead_dist_;
 
         // initialize topics
@@ -68,15 +68,18 @@ namespace ee4308::turtle
     // Message Processor
     // https://docs.ros.org/en/ros2_packages/humble/api/sensor_msgs/interfaces/msg/LaserScan.html
     void Controller::scan_callback(sensor_msgs::msg::LaserScan::SharedPtr msg) {
-        d0 = INFINITY; // distance to the closest obstacle
+        prox_0 = INFINITY; // distance to the closest obstacle
         for (float range : msg->ranges) {
-            if (msg->range_min <= range && range <= msg->range_max) {  // Preprocessing
-                d0 = std::min(d0, range);
+            // Fetch minimum obstacle proximity with data filter
+            if (msg->range_min <= range && range <= msg->range_max) {
+                prox_0 = std::min(prox_0, range);
             }
         }
         return;
     }
 
+    // Three custom helper functions.
+    // l2 distance between two pose
     double l2_distance(
         const geometry_msgs::msg::PoseStamped &p_a,
         const geometry_msgs::msg::PoseStamped &p_b)
@@ -86,6 +89,7 @@ namespace ee4308::turtle
             return std::sqrt(delx*delx + dely*dely);
         }
 
+    // (orientation) yaw subtraction between two pose
     double yaw_subtract(
         const geometry_msgs::msg::PoseStamped &p_a,
         const geometry_msgs::msg::PoseStamped &p_b)
@@ -95,6 +99,7 @@ namespace ee4308::turtle
             return ee4308::limitAngle(yaw_a - yaw_b);
         }
 
+    // world coordinate (p_l) to robot coordinate (p_r) transformation
     std::pair<double, double> ref_transform(
         const geometry_msgs::msg::PoseStamped &p_l,
         const geometry_msgs::msg::PoseStamped &p_r)
@@ -106,20 +111,7 @@ namespace ee4308::turtle
             double yy = dely * std::cos(phir) - delx * std::sin(phir);
             return std::make_pair(xx, yy);
         }
-
-    std::pair<double, double> ref_transform2( // unused
-        const geometry_msgs::msg::PoseStamped &p_l,
-        const geometry_msgs::msg::PoseStamped &p_r)
-        {
-            double delx = p_l.pose.position.x - p_r.pose.position.x;
-            double dely = p_l.pose.position.y - p_r.pose.position.y;
-            double phir = getYawFromQuaternion(p_r.pose.orientation);
-            double theta = std::atan2(dely, delx) - phir;
-            double d = std::sqrt(delx*delx + dely*dely);
-            double xx = d * std::cos(theta);
-            double yy = d * std::sin(theta);
-            return std::make_pair(xx, yy);
-        }
+    // End of custom helper functions.
 
     geometry_msgs::msg::TwistStamped Controller::computeVelocityCommands(
         const geometry_msgs::msg::PoseStamped &pose,
@@ -129,12 +121,12 @@ namespace ee4308::turtle
         (void)velocity;     // not used
         (void)goal_checker; // not used
 
-        // pose (robots current pose in world frame.)
-        // global_plan_ (C++ vector?)
+        // `pose`
+        // robots current pose in world frame.
+
+        // `global_plan_`
         // Contains the poses of the points along the global path,
         // between a start pose (robot's position) and a goal pose.
-
-        // std::cout << global_plan_.poses.size() << std::endl;
 
         // Check if path exists
         if (global_plan_.poses.empty()) { // If there is no path to persuit,
@@ -150,11 +142,13 @@ namespace ee4308::turtle
         // If close to the goal pose,
         if (l2_distance(goal_pose, pose) < xy_goal_thres_)
         {
-            // If the orientation is off, rotate until otherwise
+            // If the orientation is off,
+            // rotate toward goal_pose until otherwise
             double yawdiff = yaw_subtract(goal_pose, pose);
             if (std::abs(yawdiff) > yaw_goal_thres_) {
-                // P control
-                double angular_vel = std::clamp(yawdiff * 0.75, -max_angular_vel_, max_angular_vel_);
+                // Closed-loop P control for smooth turn
+                double angular_vel = std::clamp(
+                    yawdiff * 0.75, -max_angular_vel_, max_angular_vel_);
                 // ensure minimum velocity for convergence
                 if (std::abs(angular_vel) < min_angular_vel_) {
                     angular_vel = std::copysign(min_angular_vel_, angular_vel);
@@ -164,13 +158,12 @@ namespace ee4308::turtle
             return writeCmdVel(0, 0); // Just stay still. (you have arrived!)
         }
 
-        // Now, the main body of pure pursuit.
+        
+        // Now, the main body of pure pursuit:
 
         // 1. get closest pose index, while calculating distances
         std::vector<double> distances;
         distances.reserve(global_plan_.poses.size());  // Preallocate memory
-        // Comment: We only ever use 'distances[lookahead_i]', so we could just store that rather than the whole vector.
-        // No, we need to check for minimum value too, which requires distances[] anyways.
 
         size_t i = 0;
         int closest_i = 0;
@@ -192,54 +185,62 @@ namespace ee4308::turtle
                 lookahead_i = i; break;
             }
         }
+        // Assign distance to the lookahead point:
         double d = distances[lookahead_i];
 
         // Assign lookahead pose
-        geometry_msgs::msg::PoseStamped lookahead_pose = global_plan_.poses[lookahead_i];
+        geometry_msgs::msg::PoseStamped lookahead_pose =
+            global_plan_.poses[lookahead_i];
 
-        // 3. transformation, curvature
+
+        // 3. Transformation, Curvature
+        // Transformation from world coordinate to robot coordinate (xx, yy)
         auto [xx, yy] = ref_transform(lookahead_pose, pose);
 
-        // if the lookahead position is behind (xx<0) the robot
+        // Special exit case: if the lookahead position is behind (xx<=0),
         // rotate until otherwise
-        if (xx <= 0) {
+        if (xx<=0) {
             return writeCmdVel(0, (yy>0?max_angular_vel_:-max_angular_vel_));
         }
 
-        double c;
-        if (std::abs(d) < 1e-6) {
-            c = 0;  // Avoid division by zero
-        } else {
-            c = 2 * yy / (d * d);
-        }
+        // Get target curvature from equation
+        double c = 2 * yy / (d * d);
 
-        // 4. Attenuate linear velocity for heuristics
-        // Refer the custom initParams: curv_h_, dprox_, look_gain_
+
+        // 4. Attenuate linear velocity following the heuristics
+        // Refer custom parameters: c_thresh_, prox_thresh_, lookdist_gain_
         double linear_vel = desired_linear_vel_;
+
         // Curvature heuristic: For large curvature, inverse proportion
-        if (std::abs(c)>curv_h_) {linear_vel *= curv_h_/std::abs(c);}
+        if (std::abs(c)>c_thresh_) {linear_vel *= c_thresh_/std::abs(c);}
+
         // Proximity heuristic: For close distance, proportionate
-        if (d0<dprox_) {linear_vel *= (d0)/dprox_;}
+        if (prox_0<prox_thresh_) {linear_vel *= (prox_0)/prox_thresh_;}
+        
         // clamp for safety measure
         linear_vel = std::clamp(linear_vel, min_linear_vel_, max_linear_vel_);
 
-        // 5. get angular velocity
-        double angular_vel = linear_vel*c;
-        // clamp; if it exceeds to be clamped then rewrite linear velocity.
+
+        // 5. Calculate angular velocity from equation
+        double angular_vel = linear_vel * c;
+        // clamp for safety measure
+        // If the angular velocity must be clamped, also rewrite linear velocity
         if (std::abs(angular_vel)>max_angular_vel_) {
             angular_vel = std::clamp(angular_vel, -max_angular_vel_, max_angular_vel_);
             linear_vel = std::clamp(angular_vel/c, min_linear_vel_, max_linear_vel_);
         }
+        // This is done to ensure consistency toward target curvature.
 
-        // Set new lookahed distance for next loop
-        lookahead_dist = linear_vel * look_gain_; // Vary lookahed
-        // Maybe look_gain_ should be a direct function of curvature to properly regularize
 
-        // RCLCPP_INFO_STREAM(node_->get_logger(), "v = " << linear_vel << ", c = " << c);
+        // 6. Set new lookahed distance for next loop, following the heuristic
+        // Vary lookahed: Moving faster, see further (proportion coefficient)
+        lookahead_dist = linear_vel * lookdist_gain_;
+
         return writeCmdVel(linear_vel, angular_vel);
     }
 
-    geometry_msgs::msg::TwistStamped Controller::writeCmdVel(double linear_vel, double angular_vel)
+    geometry_msgs::msg::TwistStamped Controller::writeCmdVel(
+        double linear_vel, double angular_vel)
     {
         geometry_msgs::msg::TwistStamped cmd_vel;
         cmd_vel.twist.linear.x = linear_vel;
