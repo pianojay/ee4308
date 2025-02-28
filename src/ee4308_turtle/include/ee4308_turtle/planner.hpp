@@ -23,11 +23,10 @@ namespace ee4308::turtle
     {
         unsigned int f = -1U;
         unsigned int g = -1U;
-        // double h = INFINITY;
+        // We calculate heuristic cost (h) with get_h()
         PlannerNode *parent = nullptr;
-        int mx = -1; 
-        int my = -1; 
-        // bool expanded = false;
+        int mx = -1;
+        int my = -1;
 
         PlannerNode(int mx, int my);
     };
@@ -93,15 +92,13 @@ namespace ee4308::turtle
         int sg_half_window_;
         int sg_order_;
 
-        unsigned int max_access_cost_U_;
-
-        Eigen::MatrixXd J;
-        Eigen::MatrixXd A;
+        // Savitzky-Golay Smoothing kernal; Calculated in configure
         Eigen::VectorXd kernel;
 
-        // path storage: used for createPlan and writeToPath
+        // path storage: used by createPlan and writeToPath
         std::vector<std::array<int, 2>> coords;
 
+        // pass only `goal` as an argument
         nav_msgs::msg::Path writeToPath(geometry_msgs::msg::PoseStamped goal);
     
         // ===================== Savitzky-Golay Smoothing ===============================

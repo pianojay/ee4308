@@ -22,19 +22,21 @@ namespace ee4308::turtle
         initParam(node_, plugin_name_ + ".sg_half_window", sg_half_window_, 5);
         initParam(node_, plugin_name_ + ".sg_order", sg_order_, 3);
 
-        max_access_cost_U_ = static_cast<unsigned int>(max_access_cost_);
-
         // Preparation for Savitzky-Golay smoothing
         // initialize Vandermonde matrix J
         // did not care about efficiency since it runs only once... (readability)
+        Eigen::MatrixXd J, A;
+        
         J.resize(2*sg_half_window_+1, sg_order_+1);
         for (int r=0; r<2*sg_half_window_+1; r++) {
             for (int c=0; c<sg_order_+1; c++) {
                 J(r, c) = std::pow(-sg_half_window_+r, c); // BEWARE THE INDEX
             }
         }
+
         // Calculate A = inv(J'J)J'
         A = (J.transpose() * J).inverse() * J.transpose(); // efficiency is dead now
+
         // Obtain first row of A as kernel
         kernel = A.row(0);
     }
@@ -74,8 +76,8 @@ namespace ee4308::turtle
                 auto successor = nodes.getNode(current->mx + dx, current->my + dy);
                 if (successor) { // within grid
                     unsigned cost = costmap_->getCost(successor->mx, successor->my);
-                    unsigned threshold = max_access_cost_U_;
-                    if (cost <= threshold) { // not an obstacle or decreasing
+                    unsigned threshold = max_access_cost_;
+                    if (cost <= threshold) { // not an obstacle
                         if (current->g + (cost+1)*(dx!=0&&dy!=0?1414:1000) < successor->g) {
                             successor->g = current->g + (cost+1)*(dx!=0&&dy!=0?1414:1000);
                             successor->f = successor->g + get_h(successor, goal_mx, goal_my);

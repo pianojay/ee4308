@@ -20,19 +20,19 @@ Modifications will require re-building with colcon build.
 namespace ee4308::turtle
 {
     // Four custom helper functions!!
-    double l2d(
+    double l2_distance(
         const geometry_msgs::msg::PoseStamped &p_a,
         const geometry_msgs::msg::PoseStamped &p_b);
 
-    double yawsub(
+    double yaw_subtract(
         const geometry_msgs::msg::PoseStamped &p_a,
         const geometry_msgs::msg::PoseStamped &p_b);
 
-    std::pair<double, double> rptf(
+    std::pair<double, double> ref_transform(
         const geometry_msgs::msg::PoseStamped &p_l,
         const geometry_msgs::msg::PoseStamped &p_r);
 
-    std::pair<double, double> rptf2(
+    std::pair<double, double> ref_transform2(
         const geometry_msgs::msg::PoseStamped &p_l,
         const geometry_msgs::msg::PoseStamped &p_r);
     // End of helper functions
@@ -71,10 +71,11 @@ namespace ee4308::turtle
         double xy_goal_thres_;
         double yaw_goal_thres_;
         // custom parameters
+        double min_angular_vel_;
         double min_linear_vel_;
-        double ch_;
+        double curv_h_;
         double dprox_;
-        double gl_;
+        double look_gain_;
 
         // retain modified value from previous call
         double lookahead_dist;
@@ -83,7 +84,11 @@ namespace ee4308::turtle
         nav_msgs::msg::Path global_plan_;
         // store data extracted from message
         // std::vector<float> scan_ranges_;
+
+        // scan_callback writes minimum distance
+        // later used in computeVelocityCommands
         float d0;
+        
         rclcpp::Subscription<sensor_msgs::msg::LaserScan>::SharedPtr sub_scan_; // message subscriber
         void scan_callback(sensor_msgs::msg::LaserScan::SharedPtr msg); // message processor
 

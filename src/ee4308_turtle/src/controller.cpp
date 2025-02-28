@@ -45,10 +45,11 @@ namespace ee4308::turtle
         initParam(node_, plugin_name_ + ".xy_goal_thres", xy_goal_thres_, 0.05); // bot spec
         initParam(node_, plugin_name_ + ".yaw_goal_thres", yaw_goal_thres_, 0.25); // bot spec
         // Custom parameters (modify in proj1.yaml)
+        initParam(node_, plugin_name_ + ".min_angular_vel", min_angular_vel_, 0.1);
         initParam(node_, plugin_name_ + ".min_linear_vel", min_linear_vel_, 0.05);
-        initParam(node_, plugin_name_ + ".curvature threshold", ch_, 10.0);
+        initParam(node_, plugin_name_ + ".curvature threshold", curv_h_, 10.0);
         initParam(node_, plugin_name_ + ".proximity threshold", dprox_, 0.5);
-        initParam(node_, plugin_name_ + ".lookahead gain", gl_, 2.0);
+        initParam(node_, plugin_name_ + ".lookahead gain", look_gain_, 2.0);
 
         // initialize once
         lookahead_dist = desired_lookahead_dist_;
@@ -76,16 +77,16 @@ namespace ee4308::turtle
         return;
     }
 
-    double l2d(
+    double l2_distance(
         const geometry_msgs::msg::PoseStamped &p_a,
         const geometry_msgs::msg::PoseStamped &p_b)
         {
             double delx = p_a.pose.position.x - p_b.pose.position.x;
             double dely = p_a.pose.position.y - p_b.pose.position.y;
-            return delx*delx + dely*dely;
+            return std::sqrt(delx*delx + dely*dely);
         }
 
-    double yawsub(
+    double yaw_subtract(
         const geometry_msgs::msg::PoseStamped &p_a,
         const geometry_msgs::msg::PoseStamped &p_b)
         {
@@ -94,7 +95,7 @@ namespace ee4308::turtle
             return ee4308::limitAngle(yaw_a - yaw_b);
         }
 
-    std::pair<double, double> rptf(
+    std::pair<double, double> ref_transform(
         const geometry_msgs::msg::PoseStamped &p_l,
         const geometry_msgs::msg::PoseStamped &p_r)
         {
@@ -106,7 +107,7 @@ namespace ee4308::turtle
             return std::make_pair(xx, yy);
         }
 
-    std::pair<double, double> rptf2(
+    std::pair<double, double> ref_transform2( // unused
         const geometry_msgs::msg::PoseStamped &p_l,
         const geometry_msgs::msg::PoseStamped &p_r)
         {
@@ -147,12 +148,19 @@ namespace ee4308::turtle
         geometry_msgs::msg::PoseStamped goal_pose = global_plan_.poses.back();
 
         // If close to the goal pose,
-        if (l2d(goal_pose, pose) < xy_goal_thres_)
+        if (l2_distance(goal_pose, pose) < xy_goal_thres_)
         {
-            // If the orientation is off,
-            double yawdiff = yawsub(goal_pose, pose);
-            if (std::abs(yawdiff) > yaw_goal_thres_)
-                return writeCmdVel(0, yawdiff*0.75); // P control (tune?)
+            // If the orientation is off, rotate until otherwise
+            double yawdiff = yaw_subtract(goal_pose, pose);
+            if (std::abs(yawdiff) > yaw_goal_thres_) {
+                // P control
+                double angular_vel = std::clamp(yawdiff * 0.75, -max_angular_vel_, max_angular_vel_);
+                // ensure minimum velocity for convergence
+                if (std::abs(angular_vel) < min_angular_vel_) {
+                    angular_vel = std::copysign(min_angular_vel_, angular_vel);
+                }
+                return writeCmdVel(0, angular_vel);
+            }
             return writeCmdVel(0, 0); // Just stay still. (you have arrived!)
         }
 
@@ -170,7 +178,7 @@ namespace ee4308::turtle
         double min_dist = std::numeric_limits<double>::max();
 
         for (; i < global_plan_.poses.size(); i++) {
-            double dist = l2d(global_plan_.poses[i], pose);
+            double dist = l2_distance(global_plan_.poses[i], pose);
             distances.push_back(dist);
             if (dist < min_dist) {
                 min_dist = dist; closest_i = i;
@@ -190,7 +198,14 @@ namespace ee4308::turtle
         geometry_msgs::msg::PoseStamped lookahead_pose = global_plan_.poses[lookahead_i];
 
         // 3. transformation, curvature
-        auto [xx, yy] = rptf(lookahead_pose, pose); // Room for optimization.
+        auto [xx, yy] = ref_transform(lookahead_pose, pose);
+
+        // if the lookahead position is behind (xx<0) the robot
+        // rotate until otherwise
+        if (xx <= 0) {
+            return writeCmdVel(0, (yy>0?max_angular_vel_:-max_angular_vel_));
+        }
+
         double c;
         if (std::abs(d) < 1e-6) {
             c = 0;  // Avoid division by zero
@@ -199,10 +214,10 @@ namespace ee4308::turtle
         }
 
         // 4. Attenuate linear velocity for heuristics
-        // Refer the custom initParams: ch_, dprox_, gl
+        // Refer the custom initParams: curv_h_, dprox_, look_gain_
         double linear_vel = desired_linear_vel_;
         // Curvature heuristic: For large curvature, inverse proportion
-        if (std::abs(c)>ch_) {linear_vel *= ch_/std::abs(c);}
+        if (std::abs(c)>curv_h_) {linear_vel *= curv_h_/std::abs(c);}
         // Proximity heuristic: For close distance, proportionate
         if (d0<dprox_) {linear_vel *= (d0)/dprox_;}
         // clamp for safety measure
@@ -213,18 +228,14 @@ namespace ee4308::turtle
         // clamp; if it exceeds to be clamped then rewrite linear velocity.
         if (std::abs(angular_vel)>max_angular_vel_) {
             angular_vel = std::clamp(angular_vel, -max_angular_vel_, max_angular_vel_);
-            if (std::abs(c) < 1e-6) {
-                c = 1e-6;  // Avoid division by zero
-            }
             linear_vel = std::clamp(angular_vel/c, min_linear_vel_, max_linear_vel_);
         }
 
         // Set new lookahed distance for next loop
-        lookahead_dist = linear_vel * gl_; // Vary lookahed
-        // Maybe gl_ should be a direct function of curvature to properly regularize
+        lookahead_dist = linear_vel * look_gain_; // Vary lookahed
+        // Maybe look_gain_ should be a direct function of curvature to properly regularize
 
-        // RCLCPP_INFO_STREAM(node_->get_logger(),
-        //    "Publishing: v = " << linear_vel << ", c = " << c);
+        // RCLCPP_INFO_STREAM(node_->get_logger(), "v = " << linear_vel << ", c = " << c);
         return writeCmdVel(linear_vel, angular_vel);
     }
 
