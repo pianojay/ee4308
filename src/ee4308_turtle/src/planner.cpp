@@ -153,8 +153,7 @@ namespace ee4308::turtle
         path.header.stamp = node_->now();
 
         // push the pose into the message in correct form.
-        for (const auto &wcoord : wcoords)
-        {
+        for (const auto &wcoord : wcoords) {
             // do not fill the header with timestamp or frame information.
             geometry_msgs::msg::PoseStamped pose;
             pose.pose.position.x = wcoord[0];
@@ -225,15 +224,15 @@ namespace ee4308::turtle
 
 
     // ======== Planner Node ========
-    // state representation->(mx, my, f, g, h, parent, expanded)
-    PlannerNode::PlannerNode(int mx, int my) : mx(mx), my(my) {}
+    // state representation: (mx, my, f, g, parent)
     // init with position
+    PlannerNode::PlannerNode(int mx, int my) : mx(mx), my(my) {}
 
     // ======== Open List Implemetations ========
     // Frontier (priority queue, pq)
     bool OpenListComparator::operator()(PlannerNode *l, PlannerNode *r) const {
-        // A star paths fluctuate excessively due to instability
-        // Solution: consistent tie-breaker
+        // A star path fluctuate excessively due to nodes with same total cost
+        // Solution: consistent tie-breaker with prior cost
         if (l->f == r->f) {return l->g>r->g;}
         return l->f > r->f;
     }
@@ -265,8 +264,11 @@ namespace ee4308::turtle
     }
 
     PlannerNode *PlannerNodes::getNode(int mx, int my) {
-        if ((unsigned)mx >= (unsigned)size_mx || (unsigned)my >= (unsigned)size_my) // No obstacle check. (unsigned -> handle negatives at the same time)
+        // If it is inbound (inside map), return node; Else return nullptr
+        // using unsigned to handle negative values at the same time
+        if ((unsigned)mx >= (unsigned)size_mx || (unsigned)my >= (unsigned)size_my) {
             return nullptr;
+        }
         return &nodes[mx * size_my + my];
     }
 
