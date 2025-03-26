@@ -1,0 +1,1 @@
+ros2 launch ee4308_bringup proj1_sim.launch.py

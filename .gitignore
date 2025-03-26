@@ -1,3 +1,13 @@
+# Ignore editor-specific settings
+.vscode/
+
+# Ignore Git-related files
+.gitignore.swp
+
+# Ignore build and installation directories
 build/
 install/
 log/
+mybld
+test
+*.DS_Store
