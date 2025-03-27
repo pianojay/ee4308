@@ -1,0 +1,19 @@
+#!/bin/bash
+
+echo "[BUILD] Starting colcon build..."
+source ~/sjtu_drone/install/setup.bash
+
+# Run the build and capture output + exit status
+build_output=$(colcon build --symlink-install --cmake-args -DCMAKE_BUILD_TYPE=Release 2>&1)
+build_status=$?
+
+if [ $build_status -eq 0 ]; then
+    echo "[BUILD] Success. Sourcing and launching..."
+    source install/setup.bash
+    ros2 launch ee4308_bringup lab2.launch.py
+else
+    echo "[BUILD] Failed:"
+    echo "$build_output"
+    exit $build_status
+fi
+

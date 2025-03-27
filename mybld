@@ -2,5 +2,6 @@
 # Default:
 # colcon build --symlink-install
 # If the program runs too slowly for your computer, you may use the following to build the workspace:
+source ~/sjtu_drone/install/setup.bash
 colcon build --symlink-install --cmake-args -DCMAKE_BUILD_TYPE=Release
 source install/setup.bash

@@ -29,13 +29,13 @@ drone:
       frequency: 30.0
       var_imu_x: 1.0
       var_imu_y: 1.0
-      var_imu_z: 1.0
+      var_imu_z: 1.0 # lab 2
       var_imu_a: 1.0
       var_gps_x: 1.0
       var_gps_y: 1.0
       var_gps_z: 1.0
       var_baro: 1.0
-      var_sonar: 1.0
+      var_sonar: 1.0 # lab 2
       var_magnet: 1.0
       use_sim_time: true
       verbose: true

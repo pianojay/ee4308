@@ -19,22 +19,41 @@ namespace ee4308::drone
         //      Required for terminal printing during demonstration.
 
         // ==== make use of ====
-        // msg.linear_acceleration
+        // msg.linear_acceleration // Input U
         // msg.angular_velocity
-        // GRAVITY
-        // var_imu_x_, var_imu_y_, var_imu_z_, var_imu_a_
-        // Xx_, Xy_, Xz_, Xa_
-        // Px_, Py_, Pz_, Pa_
+        // GRAVITY // U bias
+        // var_imu_x_, var_imu_y_, var_imu_z_, var_imu_a_ // Covariance Q
+        // Xx_, Xy_, Xz_, Xa_ // Internal state space representation
+        // Px_, Py_, Pz_, Pa_ // Covariance P
         // dt
         // std::cos(), std::sin()
         // ====  ====
-
 
         // ==== [FOR LAB 2 ONLY] ==== 
         // for proj 2, comment out / delete the following, so the pink covariance bubble does not fill up RViz for lab 2 ====
         Px_ << 0.1, 0, 0, 0.1;
         Py_ << 0.1, 0, 0, 0.1;
         // ==== ====
+
+
+        // Input and input variance
+        double Uz = msg.linear_acceleration.z - GRAVITY;
+        double Q = var_imu_z_; // tune
+
+        // State transition matrix
+        Eigen::Matrix2d F; F << 1, dt, 0, 1;
+        
+        // Control input model
+        Eigen::Vector2d W; W << dt*dt/2, dt;
+
+
+        // 1. Internal state prediction from kinematics 
+        Xz_ = F * Xz_ + W * Uz;
+
+        // 2. Internal state covariance update
+        Pz_ = F * Pz_ * F.transpose() + W * Q * W.transpose();
+
+        return;
     }
 
     // ================================ Sonar sub callback / EKF Correction ========================================
@@ -50,11 +69,35 @@ namespace ee4308::drone
         // ==== make use of ====
         // msg.range
         // Ysonar_
-        // var_sonar_
+        // var_sonar_ // Covariance R
         // Xz_
-        // Pz_
+        // Pz_ // Covariance P
         // .transpose()
         // ====  ====
+
+
+        // Measure and measure variance
+        Ysonar_ = msg.range;
+        double R = var_sonar_; // tune
+
+        // Observation matrix
+        Eigen::RowVector2d H; H << 1, 0;
+
+        // Innovation and innovation covariance
+        double innov = Ysonar_ - H * Xz_;
+        double innov_var = double(H * Pz_ * H.transpose()) + R;
+
+        
+        // 0. Kalman gain
+        Eigen::Vector2d K = Pz_ * H.transpose() / innov_var;
+
+        // 1. Internal state correction based on innovation
+        Xz_ = Xz_ + K * innov;
+
+        // 2. Internal state covariance update
+        Pz_ = Pz_ - K * H * Pz_;
+
+        return;
     }
 
     // ================================ GPS sub callback / EKF Correction ========================================

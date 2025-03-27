@@ -1,0 +1,33 @@
+Submit:
+    codes for:
+    param:
+        ee4308/src/ee4308_bringup/params/proj2.yaml
+    the estimator:
+        ee4308/src/ee4308_drone/src/estimator.hpp
+        ee4308/src/ee4308_drone/include/ee4308_drone/estimator.cpp
+    and the problem solving for:
+        ee4308/docs/lab2_answers.md
+
+In prediction stage:
+1. Kinematically update state space representation based on previous timestep state space representation and input
+2. update uncertainty of state space representation based on uncertainty of previous timestep state space and uncertainty of input (simple linear sum)
+
+In correction stage: (updating based on pre-derived maximum a posteriori estimation)
+(The Kalman update as a sequential least squares estimator)
+(posterior prediction is prior prediction plus the l2 difference of transformed prior prediction to the measurement space.)
+Sequential least squares; Maximum-likelihood Bayesian inference under Gaussian noise
+0. Kalman gain from uncertainty of state space representation and uncertainty of measurement
+1. Correct state space representation with sensor-measurement discrepancy multiplied with Kalman gain
+2. Update uncertainty of current state space with Kalman gain
+
+So this is the most general case of Kalman filter (both input and measurement are uncertain) (while the equations are driven from gaussian assumption)
+
+Is that it for the implementation goal for Lab 2?
+Then the problem would be how to tune the covariance matrices (Q and R) (maybe prior P?)
+
+P can be set as very big (to show uncertainty) or very small (since it starts stationary)
+
+covariance matrix Q and R tuning can be done with maximum likelihood estimation
+(basically regression to tune )
+
+Lastly, covariance tuner!!!

@@ -1,0 +1,18 @@
+// Ysonar_ is also scalar.
+
+No, in the lecture note they did talked about it
+
+So the extended kalman filter is named so because... the kinematics are linearly estimated.
+
+There were two examples of application:
+1. Attitude and Heading Reference System (dealing with rotation?)
+2. Inertial Navigation System (dealing with earth curvature)
+
+Check the .zip by other guy
+
+1. Class EKF_predict, EKF_correct
+    "The prediction stage of the Kalman Filter uses Jacobians
+    (first-order gradients) to approximate the process."
+    jacobian -> F, W, H
+2. covariance tuner (but better)
+3. ECEF

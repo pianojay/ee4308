@@ -1,0 +1,39 @@
+vscode
+
+Hints in the yaml file.
+
+Roughly speaking:
+
+Behavior node: Determine what to do
+
+controller node: Pure pursuit; no collision so no curvature (very simple)
+basically improved bang-bang control (but with some better attenuation for ending)
+
+U from From IMU,
+estimator node (KF): 1st order derivation of the system (https://namu.wiki/w/%EC%B9%BC%EB%A7%8C%20%ED%95%84%ED%84%B0)
+Extended kalman filter?
+
+W: Input (U) -> world frame
+Jacobian matrix W as a parameter
+Uncertainties -> covariance matrix P
+
+Noise correction: minimize square error (sequential LSE) K
+posterior prediction is prior prediction plus the l2 difference of transformed prior prediction to the measurement space.
+And then correct the covariance matrix in same manner.
+
+Also don't mind the asynchronous call-back (assume they are called in same time interval)
+
+Sonar for height with gaussian noise; first order so partial derivative (by prior position) is 1 and (by prior velocity) is 0 
+
+김벌락은 yaw = +-90 에서 일어난다. -> magwick for quaternion (but probably not used here)
+
+drone IMU: Gravity direction (sign) -> apply to measured to get true acceleration.
+
+First order approximation for second order equation: (state space form)
+s_k = s_k-1 + u_k-1*(Delta)t + (1/2)a_k-1*((Delta)t)^2
+
+
+
+
+
+
