@@ -15,6 +15,7 @@
 #include "sensor_msgs/msg/range.hpp"
 #include "eigen3/Eigen/Dense"
 #include "ee4308_core/core.hpp"
+#include <fstream>  // Custom logger
 
 #pragma once
 
@@ -73,6 +74,16 @@ namespace ee4308::drone
         static constexpr double RAD_POLAR = 6356752.3;
         static constexpr double RAD_EQUATOR = 6378137.0;
 
+        // Custom logger
+        std::ofstream log_imu_z_;
+        std::ofstream log_sonar_;
+
+    public:
+        ~Estimator() {
+            if (log_imu_z_.is_open()) log_imu_z_.close();
+            if (log_sonar_.is_open()) log_sonar_.close();
+        }
+    
     public:
         /**
          * Constructor for the Estimator ROS Node.

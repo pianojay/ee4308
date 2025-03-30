@@ -39,6 +39,9 @@ namespace ee4308::drone
         // Input and input variance
         double Uz = msg.linear_acceleration.z - GRAVITY;
         double Q = var_imu_z_; // tune
+        // Custom logging
+        if (log_imu_z_.is_open())
+            log_imu_z_ << last_predict_time_ << "," << Uz << "\n";
 
         // State transition matrix
         Eigen::Matrix2d F; F << 1, dt, 0, 1;
@@ -79,6 +82,9 @@ namespace ee4308::drone
         // Measure and measure variance
         Ysonar_ = msg.range;
         double R = var_sonar_; // tune
+        // Custom logging
+        if (log_sonar_.is_open())
+            log_sonar_ << last_predict_time_ << "," << Ysonar_ << "\n";
 
         // Observation matrix
         Eigen::RowVector2d H; H << 1, 0;
@@ -254,6 +260,12 @@ namespace ee4308::drone
         timer_ = this->create_wall_timer(
             1s / frequency_,
             std::bind(&Estimator::cbTimer, this));
+
+        // Custom logger
+        log_imu_z_.open("imu_z.csv", std::ios::out | std::ios::app);
+        log_sonar_.open("sonar.csv", std::ios::out | std::ios::app);
+        log_imu_z_ << "time,Uz\n";
+        log_sonar_ << "time,range\n";
     }
 
     void Estimator::cbTimer()
