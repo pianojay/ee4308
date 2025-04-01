@@ -1,5 +1,5 @@
 #include "ee4308_drone/behavior.hpp"
-
+// By LG
 namespace ee4308::drone
 {
     void Behavior::cbTimer()
@@ -11,23 +11,51 @@ namespace ee4308::drone
         // waypoint_x_, waypoint_y_, waypoint_z_
         // reached_thres_
         // ==== ====
-
-        if (1)  // change the 1: if (reached waypoint)
+        if (std::hypot(odom_.pose.pose.position.x - waypoint_x_,
+                    odom_.pose.pose.position.y - waypoint_y_,
+                    odom_.pose.pose.position.z - waypoint_z_) < reached_thres_)  // change the 1: if (reached waypoint)
         {
             if (state_ == TAKEOFF)
             {
                 transition(INITIAL);
             }
-            // ...
+
+            else if (state_ == INITIAL)
+            {   
+                std::cout << "new state is INITIAL " << INITIAL << std::endl;
+                if (turtle_stop_)
+                {
+                    transition(LANDING);
+                }
+
+                else
+                {
+                    transition(TURTLE_POSITION);
+                }
+            }
+
+            else if (state_ == TURTLE_POSITION)
+            {
+                transition(TURTLE_WAYPOINT);
+            }
+
+            else if (state_ == TURTLE_WAYPOINT)
+            {
+                transition(INITIAL);
+            }
+            else if (state_ == LANDING)
+            {
+                transition(END);
+            }
         }
 
-        // request a plan with requestPlan(). This is done every time cbTimer() is called.
-        // ...
+        requestPlan(odom_.pose.pose.position.x, odom_.pose.pose.position.y, odom_.pose.pose.position.z,
+                    waypoint_x_, waypoint_y_, waypoint_z_);
     }
 
     void Behavior::transition(int new_state)
     {
-        // std::cout << "Transition from " << state_ << " To " << new_state << std::endl;
+        std::cout << "Transition from " << state_ << " To " << new_state << std::endl;
 
         // ==== make use of ====
         // new_state (function argument)
@@ -39,18 +67,51 @@ namespace ee4308::drone
         // waypoint_x_, waypoint_y_, waypoint_z_
         // turtle_stop_
         // ==== ====
-
-        if (state_ == TAKEOFF)
+       
+        if (new_state == TAKEOFF)
         {
             waypoint_x_ = initial_x_;
             waypoint_y_ = initial_y_;
             waypoint_z_ = cruise_height_;
+            state_ = TAKEOFF;
         }
-        else if (state_ == END)
+        else if (new_state == INITIAL)
+        {
+            waypoint_x_ = initial_x_;
+            waypoint_y_ = initial_y_;
+            waypoint_z_ = cruise_height_;
+            state_ = INITIAL;
+        }
+        else if (new_state == TURTLE_POSITION)
+        {
+            waypoint_x_ = turtle_plan_.poses[0].pose.position.x;
+            waypoint_y_ = turtle_plan_.poses[0].pose.position.y;
+            waypoint_z_ = cruise_height_;
+            state_ = TURTLE_POSITION;
+        }
+        else if (new_state == TURTLE_WAYPOINT)
+        {
+            auto goal = turtle_plan_.poses[turtle_plan_.poses.size() - 1].pose.position;
+            waypoint_x_ = goal.x;
+            waypoint_y_ = goal.y;
+            waypoint_z_ = cruise_height_;
+
+            state_ = TURTLE_WAYPOINT;
+        }
+        else if (new_state == LANDING)
+        {
+            waypoint_x_ = initial_x_;
+            waypoint_y_ = initial_y_;
+            waypoint_z_ = 0.0;
+            state_ = LANDING;
+        }
+        else if (new_state == END)
         {
             pub_land_->publish(std_msgs::msg::Empty()); // turn off the drone.
             timer_ = nullptr;                           // delete the timer to shutdown.
+            state_ = END;
         }
+        
     }
 
     Behavior::Behavior(
@@ -61,9 +122,9 @@ namespace ee4308::drone
 
         // parameters
         initParam(this, "reached_thres", reached_thres_, 0.2);
-        initParam(this, "cruise_height", cruise_height_, 4.0);
+        initParam(this, "cruise_height", cruise_height_, 5.0);
         initParam(this, "frequency", frequency_, 5.0);
-        initParam(this, "use_ground_truth", use_ground_truth_, false);
+        initParam(this, "use_ground_truth", use_ground_truth_, true);
 
         // topics
         pub_takeoff_ = this->create_publisher<std_msgs::msg::Empty>("takeoff", rclcpp::ServicesQoS());

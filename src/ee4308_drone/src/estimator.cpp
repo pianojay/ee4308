@@ -1,5 +1,5 @@
 #include "ee4308_drone/estimator.hpp"
-
+// By Hein
 namespace ee4308::drone
 {
     // ================================ IMU sub callback / EKF Prediction ========================================
@@ -19,45 +19,167 @@ namespace ee4308::drone
         //      Required for terminal printing during demonstration.
 
         // ==== make use of ====
-        // msg.linear_acceleration // Input U
+        // msg.linear_acceleration
         // msg.angular_velocity
-        // GRAVITY // U bias
-        // var_imu_x_, var_imu_y_, var_imu_z_, var_imu_a_ // Covariance Q
-        // Xx_, Xy_, Xz_, Xa_ // Internal state space representation
-        // Px_, Py_, Pz_, Pa_ // Covariance P
+        // GRAVITY
+        // var_imu_x_, var_imu_y_, var_imu_z_, var_imu_a_
+        // Xx_, Xy_, Xz_, Xa_
+        // Px_, Py_, Pz_, Pa_
         // dt
         // std::cos(), std::sin()
         // ====  ====
 
+        // get current yaw from state
+        double psi = Xa_(0);
+
+        // X-axis prediction 
+
+        // transform IMU x-accel to world frame
+        double ax = msg.linear_acceleration.x * cos(psi) - msg.linear_acceleration.y * sin(psi);
+
+        // define state transition matrix Fx
+        Eigen::Matrix2d Fx;
+        Fx << 1, dt,
+              0, 1;
+
+        // process noise matrix Wx
+        Eigen::Vector2d Wx;
+        Wx << 0.5 * dt * dt,
+              dt;
+
+        // predict state x-position and x-velocity 
+        Xx_ = Fx * Xx_ + Wx * ax;
+
+        // predict covariance Px_, Qx
+        Eigen::Matrix2d Qx;
+        Qx << var_imu_x_, 0,
+              0, var_imu_y_;
+        Eigen::Matrix2d Wxx;
+        Wxx << 0.5 * dt * dt, 0,
+               0, dt;
+        Px_ = Fx * Px_ * Fx.transpose() + Wxx * Qx * Wxx.transpose();
+        // Y-axis prediction 
+
+        // transform IMU y-accel to world frame
+        double ay = msg.linear_acceleration.x * sin(psi) - msg.linear_acceleration.y * cos(psi);
+
+        // define state transition matrix Fy
+        Eigen::Matrix2d Fy;
+        Fy << 1, dt,
+              0, 1;
+
+        // process noise matrix Wy 
+        Eigen::Vector2d Wy;
+        Wy << 0.5 * dt * dt,
+              dt;
+
+        // predict state y-position and y-velocity 
+        Xy_ = Fy * Xy_ + Wy * ay;
+
+        // predict covariance Py_, Qy
+        Eigen::Matrix2d Qy;
+        Qy << var_imu_x_, 0,
+              0, var_imu_y_;        
+        Eigen::Matrix2d Wyy;
+        Wyy << 0.5 * dt * dt, 0,
+               0, dt;
+        Py_ = Fy * Py_ * Fy.transpose() + Wyy * Qx * Wyy.transpose();
+        
+        // // initial checking of IMU z-axis accel to determine +/- gravity 
+        // // RCLCPP_INFO(this->get_logger(), "IMU z-axis accel: %f", msg.linear_acceleration.z); 
+
+        // Z-axis prediction
+        // calculate z-axis accel frm IMU and subtract gravity
+        double az = msg.linear_acceleration.z - GRAVITY; 
+        
+        // define state transition matrix Fz
+        Eigen::Matrix2d Fz;
+        Fz << 1, dt,
+              0, 1;
+
+        // process noise matrix Wz
+        Eigen::Vector2d Wz;
+        Wz << 0.5 * dt * dt,
+              dt;
+
+        // predict state z-position and z-velocity 
+        Xz_ = Fz * Xz_ + Wz * az;
+
+        // predict covariance Pz_ 
+        Pz_ = Fz * Pz_ * Fz.transpose() + Wz * var_imu_z_ * Wz.transpose();
+
+        // yaw prediction 
+        double yaw_rate = msg.angular_velocity.z; 
+
+        // define state transition matrix Fa 
+        Eigen::Matrix2d Fa;
+        Fa << 1, dt,
+              0, 1;
+        // process noise matrix Wa
+        Eigen::Vector2d Wa;
+        Wa << 0.5 * dt * dt,
+              dt;
+
+        // predict state yaw and yaw rate
+        Xa_ = Fa * Xa_ + Wa * yaw_rate; 
+
+        // predict covariance Pa_ 
+        Pa_ = Fa * Pa_ * Fa.transpose() + Wa * var_imu_a_ * Wa.transpose();
+
+
         // ==== [FOR LAB 2 ONLY] ==== 
         // for proj 2, comment out / delete the following, so the pink covariance bubble does not fill up RViz for lab 2 ====
-        Px_ << 0.1, 0, 0, 0.1;
-        Py_ << 0.1, 0, 0, 0.1;
+        // Px_ << 0.1, 0, 0, 0.1;
+        // Py_ << 0.1, 0, 0, 0.1;
         // ==== ====
-
-
-        // Input and input variance
-        double Uz = msg.linear_acceleration.z - GRAVITY;
-        double Q = var_imu_z_; // tune
-        // Custom logging
-        if (log_imu_z_.is_open())
-            log_imu_z_ << last_predict_time_ << "," << Uz << "\n";
-
-        // State transition matrix
-        Eigen::Matrix2d F; F << 1, dt, 0, 1;
-        
-        // Control input model
-        Eigen::Vector2d W; W << dt*dt/2, dt;
-
-
-        // 1. Internal state prediction from kinematics 
-        Xz_ = F * Xz_ + W * Uz;
-
-        // 2. Internal state covariance update
-        Pz_ = F * Pz_ * F.transpose() + W * Q * W.transpose();
-
-        return;
     }
+    
+    // variable to store sonar measurements
+    std::vector<double> Ysonar_data;
+
+    // best-fit line function 
+    std::pair<double, double> best_fit_line(const std::vector<double>&measurements)
+    {
+        int N = measurements.size();
+        double sum_t=0.0, sum_z=0.0, sum_tz=0.0, sum_tt=0.0;
+        for (int i = 0; i < N; i++)
+        {
+            sum_t += i;
+            sum_z += measurements[i];
+            sum_tz += i*measurements[i];
+            sum_tt += i*i;
+        }
+        double m = (N*sum_tz - sum_t*sum_z)/(N*sum_tt - sum_t*sum_t);
+        double c = (sum_z - m*sum_t)/N;
+        return {m,c};
+    }
+
+    // calculate residuals function
+    std::vector<double> calc_residuals(const std::vector<double>& measurements,double m, double c)
+    {
+        std::vector<double> residuals;
+        for (int i = 0; i < measurements.size(); i++)
+        {
+            double residual = measurements[i]-(m*i+c);
+            residuals.push_back(residual);
+        }
+        return residuals;
+    }
+
+    // calculate variance function
+    double calc_var(const std::vector<double>&residuals)
+    {
+        int N = residuals.size();
+        double mean_residual = std::accumulate(residuals.begin(), residuals.end(), 0.0)/N;
+        double var = 0.0;
+        for (const auto& residual:residuals)
+        {
+            var += (residual - mean_residual)*(residual - mean_residual);
+
+        }
+        return var/N;
+    }
+
 
     // ================================ Sonar sub callback / EKF Correction ========================================
     void Estimator::cbSonar(const sensor_msgs::msg::Range msg)
@@ -72,38 +194,49 @@ namespace ee4308::drone
         // ==== make use of ====
         // msg.range
         // Ysonar_
-        // var_sonar_ // Covariance R
+        // var_sonar_
         // Xz_
-        // Pz_ // Covariance P
+        // Pz_
         // .transpose()
         // ====  ====
-
-
-        // Measure and measure variance
-        Ysonar_ = msg.range;
-        double R = var_sonar_; // tune
-        // Custom logging
-        if (log_sonar_.is_open())
-            log_sonar_ << last_predict_time_ << "," << Ysonar_ << "\n";
-
-        // Observation matrix
-        Eigen::RowVector2d H; H << 1, 0;
-
-        // Innovation and innovation covariance
-        double innov = Ysonar_ - H * Xz_;
-        double innov_var = double(H * Pz_ * H.transpose()) + R;
-
         
-        // 0. Kalman gain
-        Eigen::Vector2d K = Pz_ * H.transpose() / innov_var;
+        // extract sonar measurement
+        Ysonar_ = msg.range;
 
-        // 1. Internal state correction based on innovation
-        Xz_ = Xz_ + K * innov;
+        // for qn3 to log the sonar measurement and calc var_sonar_
+        std::cout << "Sonar: " << Ysonar_ << std::endl;
+        Ysonar_data.push_back(Ysonar_);
+        if (Ysonar_data.size() > 100)
+        {
+            auto [m,c] = best_fit_line(Ysonar_data);
+            auto residuals = calc_residuals(Ysonar_data,m,c);
+            var_sonar_ = calc_var(residuals);
+            RCLCPP_INFO(this->get_logger(), "calculated var_sonar_: %f", var_sonar_); 
+            Ysonar_data.clear();
+        }
+        
+        // define measurement matrix H and measurement noise matrix V 
+        Eigen::RowVector2d Hsonar; 
+        Hsonar << 1,0;
 
-        // 2. Internal state covariance update
-        Pz_ = Pz_ - K * H * Pz_;
+        double Vsonar = 1.0; 
 
-        return;
+        // calculate innovation using formula of diff btwn measurement and predicted state 
+        double innov = Ysonar_ - Hsonar * Xz_;
+
+        // calculation innovation covariance 
+        double innov_cov = Hsonar * Pz_ * Hsonar.transpose() + Vsonar * var_sonar_ * Vsonar;
+        
+        // calculate kalman gain 
+        Eigen::Vector2d K = Pz_ * Hsonar.transpose() / innov_cov; 
+
+        // correct state
+        Xz_ = Xz_ + K * innov; 
+
+        // correct covariance
+        Pz_ = (Eigen::Matrix2d::Identity() - K * Hsonar) * Pz_; 
+
+
     }
 
     // ================================ GPS sub callback / EKF Correction ========================================
@@ -118,6 +251,15 @@ namespace ee4308::drone
         // std::sqrt()
         // all the arguments above.
         // ====  ====
+
+        // calculate the prime vertical radius of curvature 
+        double e2 = 1 - (RAD_POLAR * RAD_POLAR) / (RAD_EQUATOR * RAD_EQUATOR);
+        double N = RAD_EQUATOR / sqrt(1- e2 * sin_lat * sin_lat); 
+
+        // calculate the ECEF coords 
+        ECEF(0) = (N + alt) * cos_lat * cos_lon; 
+        ECEF(1) = (N + alt) * cos_lat * sin_lon;
+        ECEF(2) = ((RAD_POLAR * RAD_POLAR) / (RAD_EQUATOR * RAD_EQUATOR) * N + alt) * sin_lat; 
 
         return ECEF;
     }
@@ -159,6 +301,48 @@ namespace ee4308::drone
         // - Possible to divide a VectorXd element-wise by a double by using the divide operator '/'.
         // - Matrix multiplication using the times operator '*'.
         // ====  ====
+        
+        // convert to NED frame
+        Eigen::Matrix3d Re_n; 
+        Re_n << -sin_lat*cos_lon, -sin_lon, -cos_lat*cos_lon,
+                -sin_lat*sin_lon, cos_lon,  -cos_lat*sin_lon,
+                cos_lat,          0,        -sin_lat;
+
+        Eigen::Vector3d NED = Re_n.transpose() * (ECEF - initial_ECEF_); 
+
+        // convert to world frame 
+        Eigen::Matrix3d Rm_n;
+        Rm_n << 0, 1, 0,
+                1, 0 ,0,
+                0, 0, -1; 
+
+        Ygps_ = Rm_n * NED + initial_position_; 
+
+        // correction for each axis
+        // X-axis correction 
+        Eigen::RowVector2d Hx; Hx << 1, 0;
+        double innov_x = Ygps_(0) - Hx * Xx_;
+        double innov_cov_x = Hx * Px_ * Hx.transpose() + var_gps_x_; 
+        Eigen::Vector2d Kx = Px_ * Hx.transpose() / innov_cov_x;
+        Xx_ = Xx_ + Kx * innov_x;
+        Px_ = (Eigen::Matrix2d::Identity() - Kx * Hx) * Px_; 
+
+        // Y-axis correction
+        Eigen::RowVector2d Hy; Hy << 1, 0;
+        double innov_y = Ygps_(1) - Hy * Xy_;
+        double innov_cov_y = Hy * Py_ * Hy.transpose() + var_gps_y_;
+        Eigen::Vector2d Ky = Py_ * Hy.transpose() / innov_cov_y;
+        Xy_ = Xy_ + Ky * innov_y;
+        Py_ = (Eigen::Matrix2d::Identity() - Ky * Hy) * Py_;
+
+        // Z-axis correction
+        Eigen::RowVector2d Hz; Hz << 1, 0;
+        double innov_z = Ygps_(2) - Hz * Xz_;
+        double innov_cov_z = Hz * Pz_ * Hz.transpose() + var_gps_z_;
+        Eigen::Vector2d Kz = Pz_ * Hz.transpose() / innov_cov_z;
+        Xz_ = Xz_ + Kz * innov_z;
+        Pz_ = (Eigen::Matrix2d::Identity() - Kz * Hz) * Pz_;  
+
     }
 
     // ================================ Magnetic sub callback / EKF Correction ========================================
@@ -260,12 +444,6 @@ namespace ee4308::drone
         timer_ = this->create_wall_timer(
             1s / frequency_,
             std::bind(&Estimator::cbTimer, this));
-
-        // Custom logger
-        log_imu_z_.open("imu_z.csv", std::ios::out | std::ios::app);
-        log_sonar_.open("sonar.csv", std::ios::out | std::ios::app);
-        log_imu_z_ << "time,Uz\n";
-        log_sonar_ << "time,range\n";
     }
 
     void Estimator::cbTimer()

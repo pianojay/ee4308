@@ -1,5 +1,5 @@
 #include "ee4308_drone/planner.hpp"
-
+// By LG
 namespace ee4308::drone
 {
     Planner::Planner(const std::string &name = "planner")
@@ -26,7 +26,6 @@ namespace ee4308::drone
         double dx = request->goal.pose.position.x - request->start.pose.position.x;
         double dy = request->goal.pose.position.y - request->start.pose.position.y;
         double dz = request->goal.pose.position.z - request->start.pose.position.z;
-
         double distance = std::hypot(dx, dy, dz);
         int steps = std::floor(distance / interpolation_distance_); // floored.
         for (int i = 0; i < steps; ++i)

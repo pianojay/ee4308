@@ -1,5 +1,5 @@
 #include "ee4308_drone/controller.hpp"
-// By NZ
+
 namespace ee4308::drone
 {
     Controller::Controller(const std::string &name = "controller_ee4308") : Node(name)
@@ -38,11 +38,9 @@ namespace ee4308::drone
 
     void Controller::cbTimer()
     {
-        // 1. If controller is disabled, do nothing
         if (!enable_)
             return;
 
-        // 2. If path is empty, hover in place
         if (plan_.poses.empty())
         {
             // RCLCPP_WARN_STREAM(this->get_logger(), "No path published");
@@ -66,80 +64,8 @@ namespace ee4308::drone
         // publishCmdVel()
         // ==== ====
 
-        // Extract drone's current position and yaw
-        const auto &pose = odom_.pose.pose;
-        double drone_x = pose.position.x;
-        double drone_y = pose.position.y;
-        double drone_z = pose.position.z;
-        double drone_yaw = ee4308::getYawFromQuaternion(pose.orientation);
-
-        // 3. Find the closest point in the plan
-        int closest_idx = 0;
-        double min_dist = std::numeric_limits<double>::max();
-        for (int i = 0; i < static_cast<int>(plan_.poses.size()); i++)
-        {
-            double px = plan_.poses[i].pose.position.x;
-            double py = plan_.poses[i].pose.position.y;
-            double dist = std::hypot(px - drone_x, py - drone_y);
-            if (dist < min_dist)
-            {
-                min_dist = dist;
-                closest_idx = i;
-            }
-        }
-
-        // 4. From the closest point, pick the first one at least lookahead_distance_ away
-        int lookahead_idx = static_cast<int>(plan_.poses.size()) - 1; // default to final point
-        for (int i = closest_idx; i < static_cast<int>(plan_.poses.size()); i++)
-        {
-            double px = plan_.poses[i].pose.position.x;
-            double py = plan_.poses[i].pose.position.y;
-            double dist = std::hypot(px - drone_x, py - drone_y);
-            if (dist >= lookahead_distance_)
-            {
-                lookahead_idx = i;
-                break;
-            }
-        }
-
-        // The lookahead point
-        const auto &lookahead_pose = plan_.poses[lookahead_idx].pose.position;
-        double lx = lookahead_pose.x;
-        double ly = lookahead_pose.y;
-        double lz = lookahead_pose.z;
-
-        // 5. Compute the offset in the world frame
-        double dx_world = lx - drone_x;
-        double dy_world = ly - drone_y;
-        double dz = lz - drone_z;
-
-        // Convert offset into drone's local frame
-        // (assuming drone's x-axis is yaw forward, y-axis is yaw left, in 2D plane)
-        double dx_local =  dx_world * std::cos(drone_yaw) + dy_world * std::sin(drone_yaw);
-        double dy_local = -dx_world * std::sin(drone_yaw) + dy_world * std::cos(drone_yaw);
-
-        // 6. Apply proportional gains to get raw velocities
-        double x_vel = kp_xy_ * dx_local;
-        double y_vel = kp_xy_ * dy_local;
-        double z_vel = kp_z_  * dz;
-
-        // 7. Clamp horizontal velocity
-        double xy_speed = std::hypot(x_vel, y_vel);
-        if (xy_speed > max_xy_vel_)
-        {
-            double scale = max_xy_vel_ / xy_speed;
-            x_vel *= scale;
-            y_vel *= scale;
-        }
-
-        // Also clamp vertical velocity
-        z_vel = std::clamp(z_vel, -max_z_vel_, max_z_vel_);
-
-        // 8. Always rotate at yaw_vel_
-        double z_ang = yaw_vel_;
-
-        // 9. Publish command
-        publishCmdVel(x_vel, y_vel, z_vel, z_ang);
+        // publish
+        publishCmdVel(0, 0, 0, 0);
     }
 
     // ================================  PUBLISHING ========================================
