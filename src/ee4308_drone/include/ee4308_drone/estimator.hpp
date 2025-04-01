@@ -39,12 +39,12 @@ namespace ee4308::drone
         nav_msgs::msg::Odometry odom_; // ground truth
         Eigen::Vector2d Xx_;
         Eigen::Vector2d Xy_;
-        Eigen::Vector2d Xz_;
+        Eigen::Vector3d Xz_;    // XXX Extension to 3d for b_baro
         Eigen::Vector2d Xa_;
         Eigen::Matrix2d Px_;
         Eigen::Matrix2d Py_;
         Eigen::Matrix2d Pa_;
-        Eigen::Matrix2d Pz_;
+        Eigen::Matrix3d Pz_;    // XXX Extension to 3d for b_baro
         Eigen::Vector3d initial_ECEF_;
         Eigen::Vector3d initial_position_;
         Eigen::Vector3d Ygps_;
@@ -68,6 +68,7 @@ namespace ee4308::drone
         double var_sonar_;
         double var_magnet_;
         bool verbose_;
+        bool mylog_;        // Custom logger
 
         // Constants
         static constexpr double GRAVITY = 9.8;
@@ -75,13 +76,29 @@ namespace ee4308::drone
         static constexpr double RAD_EQUATOR = 6378137.0;
 
         // Custom logger
+        std::ofstream log_imu_x_;
+        std::ofstream log_imu_y_;
         std::ofstream log_imu_z_;
+        std::ofstream log_imu_a_;
+        std::ofstream log_gps_x_;
+        std::ofstream log_gps_y_;
+        std::ofstream log_gps_z_;
+        std::ofstream log_baro_;
         std::ofstream log_sonar_;
+        std::ofstream log_magnet_;
 
     public:
         ~Estimator() {
+            if (log_imu_x_.is_open()) log_imu_x_.close();
+            if (log_imu_y_.is_open()) log_imu_y_.close();
             if (log_imu_z_.is_open()) log_imu_z_.close();
+            if (log_imu_a_.is_open()) log_imu_a_.close();
+            if (log_gps_x_.is_open()) log_gps_x_.close();
+            if (log_gps_y_.is_open()) log_gps_y_.close();
+            if (log_gps_z_.is_open()) log_gps_z_.close();
+            if (log_baro_.is_open()) log_baro_.close();
             if (log_sonar_.is_open()) log_sonar_.close();
+            if (log_magnet_.is_open()) log_magnet_.close();
         }
     
     public:

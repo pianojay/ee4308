@@ -66,8 +66,8 @@ namespace ee4308::drone
         double Uz = msg.linear_acceleration.z - GRAVITY;
         double Qz = var_imu_z_; // tune
         // State transition matrix, Control input model
-        Eigen::Matrix2d Fz; Fz << 1, dt, 0, 1;
-        Eigen::Vector2d Wz; Wz << dt*dt/2, dt;
+        Eigen::Matrix3d Fz; Fz << 1, dt, 0, 0, 1, 0, 0, 0, 0;
+        Eigen::Vector3d Wz; Wz << dt*dt/2, dt, 0;
         // 1. Internal state prediction from kinematics 
         Xz_ = Fz * Xz_ + Wz * Uz;
         // 2. Internal state covariance update
@@ -87,6 +87,16 @@ namespace ee4308::drone
         Pa_ = Fa * Pa_ * Fa.transpose() + Wa * Qa * Wa.transpose();
         // ==== Xa_ ====
 
+        // Custom logger:
+        if (log_imu_x_.is_open())
+            log_imu_x_ << last_predict_time_ << "," << Ux << "\n";
+        if (log_imu_y_.is_open())
+            log_imu_y_ << last_predict_time_ << "," << Uy << "\n";
+        if (log_imu_z_.is_open())
+            log_imu_z_ << last_predict_time_ << "," << Uz << "\n";
+        if (log_imu_a_.is_open())
+            log_imu_a_ << last_predict_time_ << "," << Ua << "\n";
+        
         return;
     }
 
@@ -114,17 +124,21 @@ namespace ee4308::drone
         Ysonar_ = msg.range;
         double R = var_sonar_; // tune
         // Observation matrix
-        Eigen::RowVector2d H; H << 1, 0;
+        Eigen::RowVector3d H; H << 1, 0, 1;
         // Innovation and innovation covariance
         double innov = Ysonar_ - H * Xz_;
         double innov_cov = double(H * Pz_ * H.transpose()) + R;
         // 0. Kalman gain
-        Eigen::Vector2d K = Pz_ * H.transpose() / innov_cov;
+        Eigen::Vector3d K = Pz_ * H.transpose() / innov_cov;
         // 1. Internal state correction based on innovation
         Xz_ = Xz_ + K * innov;
         // 2. Internal state covariance update
         Pz_ = Pz_ - K * H * Pz_;
         // ==== Xz_ ====
+
+        // Custom logger:
+        if (log_sonar_.is_open())
+            log_sonar_ << last_predict_time_ << "," << Ysonar_ << "\n";
 
         return;
     }
@@ -226,12 +240,20 @@ namespace ee4308::drone
         Py_ = Py_ - Ky * Hy * Py_;
 
         // Z-axis correction
-        Eigen::RowVector2d Hz; Hz << 1, 0;
+        Eigen::RowVector3d Hz; Hz << 1, 0, 1;
         double innov_z = Ygps_(2) - Hz * Xz_;
         double innov_cov_z = Hz * Pz_ * Hz.transpose() + var_gps_z_; // tune
-        Eigen::Vector2d Kz = Pz_ * Hz.transpose() / innov_cov_z;
+        Eigen::Vector3d Kz = Pz_ * Hz.transpose() / innov_cov_z;
         Xz_ = Xz_ + Kz * innov_z;
         Pz_ = Pz_ - Kz * Hz * Pz_;
+
+        // Custom logger:
+        if (log_gps_x_.is_open())
+            log_gps_x_ << last_predict_time_ << "," << Ygps_(0) << "\n";
+        if (log_gps_y_.is_open())
+            log_gps_y_ << last_predict_time_ << "," << Ygps_(1) << "\n";
+        if (log_gps_z_.is_open())
+            log_gps_z_ << last_predict_time_ << "," << Ygps_(2) << "\n";
 
         return;
     }
@@ -275,6 +297,10 @@ namespace ee4308::drone
         Pa_ = Pa_ - K * H * Pa_;
         // ==== Xa_ ====
 
+        // Custom logger
+        if (log_magnet_.is_open())
+            log_magnet_ << last_predict_time_ << "," << Ymagnet_ << "\n";
+
         return;
     }
 
@@ -294,22 +320,28 @@ namespace ee4308::drone
         // .transpose()
         // ====  ====
 
-        // // ==== Xz_ ====
-        // // Measure and measure variance
-        // Ybaro_ = msg.point.z;
-        // double R = var_baro_; // tune
-        // // Observation matrix
-        // Eigen::RowVector3d H; H << 1, 0, 1;
-        // // Innovation and innovation covariance
-        // double innov = Ybaro_ - H * Xz_;  // difference in yaw, angle-limited
-        // double innov_cov = double(H * Pz_ * H.transpose()) + R;
-        // // 0. Kalman gain
-        // Eigen::Vector2d K = Pz_ * H.transpose() / innov_cov;
-        // // 1. Internal state correction based on innovation
-        // Xz_= Xz_ + K * innov;
-        // // 2. Internal state covariance update
-        // Pz_ = Pz_ - K * H * Pz_;
-        // // ==== Xz_ ====
+        // Extending dimension for Xz_, Pz_: Modify F, W, H, and soon K
+
+        // ==== Xz_ ====
+        // Measure and measure variance
+        Ybaro_ = msg.point.z;
+        double R = var_baro_; // tune
+        // Observation matrix
+        Eigen::RowVector3d H; H << 1, 0, 1;
+        // Innovation and innovation covariance
+        double innov = Ybaro_ - H * Xz_;  // difference in yaw, angle-limited
+        double innov_cov = double(H * Pz_ * H.transpose()) + R;
+        // 0. Kalman gain
+        Eigen::Vector3d K = Pz_ * H.transpose() / innov_cov;
+        // 1. Internal state correction based on innovation
+        Xz_= Xz_ + K * innov;
+        // 2. Internal state covariance update
+        Pz_ = Pz_ - K * H * Pz_;
+        // ==== Xz_ ====
+
+        // Custom logger
+        if (log_baro_.is_open())
+            log_baro_ << last_predict_time_ << "," << Ybaro_ << "\n";
 
         return;
     }
@@ -333,6 +365,7 @@ namespace ee4308::drone
         initParam(this, "var_sonar", var_sonar_, 0.2);
         initParam(this, "var_magnet", var_magnet_, 0.2);
         initParam(this, "verbose", verbose_, true);
+        initParam(this, "mylog", mylog_, true);         // Custom logger
 
         // topics
         pub_est_odom_ = create_publisher<nav_msgs::msg::Odometry>("est_odom", rclcpp::ServicesQoS());
@@ -355,11 +388,11 @@ namespace ee4308::drone
         initial_position_ << initial_x, initial_y, initial_z;
         Xx_ << initial_x, 0;
         Xy_ << initial_y, 0;
-        Xz_ << initial_z, 0; // , 0 // change hpp as well.
+        Xz_ << initial_z, 0, 0; // XXX Extension to 3d for b_baro
         Xa_ << 0, 0;
         Px_ = Eigen::Matrix2d::Constant(1e3),
         Py_ = Eigen::Matrix2d::Constant(1e3),
-        Pz_ = Eigen::Matrix2d::Constant(1e3); // Matrix3d; change hpp as well.
+        Pz_ = Eigen::Matrix3d::Constant(1e3); // XXX Extension to 3d for b_baro
         Pa_ = Eigen::Matrix2d::Constant(1e3);
         initial_ECEF_ << NAN, NAN, NAN;
         Ygps_ << NAN, NAN, NAN;
@@ -374,6 +407,31 @@ namespace ee4308::drone
         timer_ = this->create_wall_timer(
             1s / frequency_,
             std::bind(&Estimator::cbTimer, this));
+        
+        // Custom logger
+        if (mylog_) {
+            log_imu_x_.open("mylog/imu_x.csv", std::ios::out | std::ios::app);
+            log_imu_y_.open("mylog/imu_y.csv", std::ios::out | std::ios::app);
+            log_imu_z_.open("mylog/imu_z.csv", std::ios::out | std::ios::app);
+            log_imu_a_.open("mylog/imu_a.csv", std::ios::out | std::ios::app);
+            log_gps_x_.open("mylog/gps_x.csv", std::ios::out | std::ios::app);
+            log_gps_y_.open("mylog/gps_y.csv", std::ios::out | std::ios::app);
+            log_gps_z_.open("mylog/gps_z.csv", std::ios::out | std::ios::app);
+            log_baro_.open("mylog/baro.csv", std::ios::out | std::ios::app);
+            log_sonar_.open("mylog/sonar.csv", std::ios::out | std::ios::app);
+            log_magnet_.open("mylog/magnet.csv", std::ios::out | std::ios::app);
+    
+            log_imu_x_ << "time,Ux\n";
+            log_imu_y_ << "time,Uy\n";
+            log_imu_z_ << "time,Uz\n";
+            log_imu_a_ << "time,Ua\n";
+            log_gps_x_ << "time,gps_x\n";
+            log_gps_y_ << "time,gps_y\n";
+            log_gps_z_ << "time,gps_z\n";
+            log_baro_  << "time,point\n";
+            log_sonar_ << "time,range\n";
+            log_magnet_ << "time,bearing\n";
+        }
     }
 
     void Estimator::cbTimer()
@@ -439,18 +497,18 @@ namespace ee4308::drone
                       << std::setw(7) << std::setprecision(3) << Ygps_(2) << ","
                       << std::setw(8) << "---  )"
                       << std::endl;
-            // std::cout << "    Baro("
-            //           << std::setw(8) << "---  ,"
-            //           << std::setw(8) << "---  ,"
-            //           << std::setw(7) << std::setprecision(3) << Ybaro_ << ","
-            //           << std::setw(8) << "---  )"
-            //           << std::endl;
-            // std::cout << "   BBias("
-            //           << std::setw(8) << "---  ,"
-            //           << std::setw(8) << "---  ,"
-            //           << std::setw(7) << std::setprecision(3) << Xz_(2) << ","
-            //           << std::setw(8) << "---  )"
-            //           << std::endl;
+            std::cout << "    Baro("
+                      << std::setw(8) << "---  ,"
+                      << std::setw(8) << "---  ,"
+                      << std::setw(7) << std::setprecision(3) << Ybaro_ << ","
+                      << std::setw(8) << "---  )"
+                      << std::endl;
+            std::cout << "   BBias("
+                      << std::setw(8) << "---  ,"
+                      << std::setw(8) << "---  ,"
+                      << std::setw(7) << std::setprecision(3) << Xz_(2) << ","
+                      << std::setw(8) << "---  )"
+                      << std::endl;
             std::cout << "   Sonar("
                       << std::setw(8) << "---  ,"
                       << std::setw(8) << "---  ,"

@@ -39,6 +39,7 @@ drone:
       var_magnet: 1.0
       use_sim_time: true
       verbose: true
+      mylog: true # Custom logger; set true to log at precreated /mylog
 
 
 ######################################################
