@@ -36,25 +36,21 @@ namespace ee4308::drone
         // ==== ====
 
 
+        // ==== Xz_ ====
         // Input and input variance
         double Uz = msg.linear_acceleration.z - GRAVITY;
-        double Q = var_imu_z_; // tune
+        double Qz = var_imu_z_; // tune
         // Custom logging
         if (log_imu_z_.is_open())
             log_imu_z_ << last_predict_time_ << "," << Uz << "\n";
-
-        // State transition matrix
-        Eigen::Matrix2d F; F << 1, dt, 0, 1;
-        
-        // Control input model
-        Eigen::Vector2d W; W << dt*dt/2, dt;
-
-
+        // State transition matrix, Control input model
+        Eigen::Matrix2d Fz; Fz << 1, dt, 0, 1;
+        Eigen::Vector2d Wz; Wz << dt*dt/2, dt;
         // 1. Internal state prediction from kinematics 
-        Xz_ = F * Xz_ + W * Uz;
-
+        Xz_ = Fz * Xz_ + Wz * Uz;
         // 2. Internal state covariance update
-        Pz_ = F * Pz_ * F.transpose() + W * Q * W.transpose();
+        Pz_ = Fz * Pz_ * Fz.transpose() + Wz * Qz * Wz.transpose();
+        // ==== Xz_ ====
 
         return;
     }
@@ -85,21 +81,15 @@ namespace ee4308::drone
         // Custom logging
         if (log_sonar_.is_open())
             log_sonar_ << last_predict_time_ << "," << Ysonar_ << "\n";
-
         // Observation matrix
         Eigen::RowVector2d H; H << 1, 0;
-
         // Innovation and innovation covariance
         double innov = Ysonar_ - H * Xz_;
         double innov_var = double(H * Pz_ * H.transpose()) + R;
-
-        
         // 0. Kalman gain
         Eigen::Vector2d K = Pz_ * H.transpose() / innov_var;
-
         // 1. Internal state correction based on innovation
         Xz_ = Xz_ + K * innov;
-
         // 2. Internal state covariance update
         Pz_ = Pz_ - K * H * Pz_;
 
