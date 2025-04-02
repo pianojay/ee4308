@@ -39,12 +39,12 @@ namespace ee4308::drone
         nav_msgs::msg::Odometry odom_; // ground truth
         Eigen::Vector2d Xx_;
         Eigen::Vector2d Xy_;
-        Eigen::Vector3d Xz_;    // XXX Extension to 3d for b_baro
+        Eigen::Vector3d Xz_;    // XXX Extension to 3d for barometer
         Eigen::Vector2d Xa_;
         Eigen::Matrix2d Px_;
         Eigen::Matrix2d Py_;
         Eigen::Matrix2d Pa_;
-        Eigen::Matrix3d Pz_;    // XXX Extension to 3d for b_baro
+        Eigen::Matrix3d Pz_;    // XXX Extension to 3d for barometer
         Eigen::Vector3d initial_ECEF_;
         Eigen::Vector3d initial_position_;
         Eigen::Vector3d Ygps_;
@@ -68,7 +68,10 @@ namespace ee4308::drone
         double var_sonar_;
         double var_magnet_;
         bool verbose_;
+
         bool mylog_;        // Custom logger
+        double baro_w_;     // Barometer weight
+        double baro_b_;     // Barometer bias
 
         // Constants
         static constexpr double GRAVITY = 9.8;

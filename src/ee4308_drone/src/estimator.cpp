@@ -66,7 +66,7 @@ namespace ee4308::drone
         double Uz = msg.linear_acceleration.z - GRAVITY;
         double Qz = var_imu_z_; // tune
         // State transition matrix, Control input model
-        Eigen::Matrix3d Fz; Fz << 1, dt, 0, 0, 1, 0, 0, 0, 0;
+        Eigen::Matrix3d Fz; Fz << 1, dt, 0, 0, 1, 0, 0, 0, 1; // bias term!!!
         Eigen::Vector3d Wz; Wz << dt*dt/2, dt, 0;
         // 1. Internal state prediction from kinematics 
         Xz_ = Fz * Xz_ + Wz * Uz;
@@ -80,7 +80,7 @@ namespace ee4308::drone
         double Qa = var_imu_a_; // tune
         // State transition matrix, Control input model
         Eigen::Matrix2d Fa; Fa << 1, dt, 0, 1;
-        Eigen::Vector2d Wa; Wa << dt*dt/2, dt;
+        Eigen::Vector2d Wa; Wa << dt, 1; // This is angular velocity!
         // 1. Internal state prediction from kinematics 
         Xa_ = Fa * Xa_ + Wa * Ua;
         // 2. Internal state covariance update
@@ -124,7 +124,7 @@ namespace ee4308::drone
         Ysonar_ = msg.range;
         double R = var_sonar_; // tune
         // Observation matrix
-        Eigen::RowVector3d H; H << 1, 0, 1;
+        Eigen::RowVector3d H; H << 1, 0, 0;
         // Innovation and innovation covariance
         double innov = Ysonar_ - H * Xz_;
         double innov_cov = double(H * Pz_ * H.transpose()) + R;
@@ -240,7 +240,7 @@ namespace ee4308::drone
         Py_ = Py_ - Ky * Hy * Py_;
 
         // Z-axis correction
-        Eigen::RowVector3d Hz; Hz << 1, 0, 1;
+        Eigen::RowVector3d Hz; Hz << 1, 0, 0;
         double innov_z = Ygps_(2) - Hz * Xz_;
         double innov_cov_z = Hz * Pz_ * Hz.transpose() + var_gps_z_; // tune
         Eigen::Vector3d Kz = Pz_ * Hz.transpose() / innov_cov_z;
@@ -281,7 +281,7 @@ namespace ee4308::drone
 
         // ==== Xa_ ====
         // Measure and measure variance
-        Ymagnet_ = limitAngle(std::atan2(msg.vector.y, msg.vector.x));
+        Ymagnet_ = -limitAngle(std::atan2(msg.vector.y, msg.vector.x));
         double R = var_magnet_; // tune
         // Observation matrix
         Eigen::RowVector2d H; H << 1, 0;
@@ -327,7 +327,7 @@ namespace ee4308::drone
         Ybaro_ = msg.point.z;
         double R = var_baro_; // tune
         // Observation matrix
-        Eigen::RowVector3d H; H << 1, 0, 1;
+        Eigen::RowVector3d H; H << baro_w_, 0, 1; // Y = (wz + b) + e
         // Innovation and innovation covariance
         double innov = Ybaro_ - H * Xz_;  // difference in yaw, angle-limited
         double innov_cov = double(H * Pz_ * H.transpose()) + R;
@@ -365,7 +365,10 @@ namespace ee4308::drone
         initParam(this, "var_sonar", var_sonar_, 0.2);
         initParam(this, "var_magnet", var_magnet_, 0.2);
         initParam(this, "verbose", verbose_, true);
+        
         initParam(this, "mylog", mylog_, true);         // Custom logger
+        initParam(this, "baro_w", baro_w_, 1.0);        // Barometer weight
+        initParam(this, "baro_b", baro_b_, 0.0);         // Barometer bias
 
         // topics
         pub_est_odom_ = create_publisher<nav_msgs::msg::Odometry>("est_odom", rclcpp::ServicesQoS());
@@ -388,11 +391,11 @@ namespace ee4308::drone
         initial_position_ << initial_x, initial_y, initial_z;
         Xx_ << initial_x, 0;
         Xy_ << initial_y, 0;
-        Xz_ << initial_z, 0, 0; // XXX Extension to 3d for b_baro
+        Xz_ << initial_z, 0, baro_b_; // XXX Extension to 3d for barometer
         Xa_ << 0, 0;
         Px_ = Eigen::Matrix2d::Constant(1e3),
         Py_ = Eigen::Matrix2d::Constant(1e3),
-        Pz_ = Eigen::Matrix3d::Constant(1e3); // XXX Extension to 3d for b_baro
+        Pz_ = Eigen::Matrix3d::Constant(1e3); // XXX Extension to 3d for barometer
         Pa_ = Eigen::Matrix2d::Constant(1e3);
         initial_ECEF_ << NAN, NAN, NAN;
         Ygps_ << NAN, NAN, NAN;

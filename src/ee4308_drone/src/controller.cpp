@@ -38,6 +38,7 @@ namespace ee4308::drone
 
     void Controller::cbTimer()
     {
+        // publishCmdVel(0, 0, 0, 0); return; // Drifting (Custom logger)
         // 1. If controller is disabled, do nothing
         if (!enable_)
             return;

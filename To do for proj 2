@@ -16,3 +16,23 @@ Check the .zip by other guy
     jacobian -> F, W, H
 2. covariance tuner (but better)
 3. ECEF
+
+
+나의 말:
+barometer Y 관련 튜닝의 방법에 대해:
+Y = (wz_(k|k-1) + b) + e 로 모델링 한다고 하자. 그러면 Xz_ = [z, v_z, b] 에서 H = [w, 0, 1] 이다.
+
+그리고
+
+z_(k|k-1) (또는 ground truth z) 가 시간에 대해 선형으로 증가하며 (z = pt+q)
+Y 도 그에 따라 시간에 대해 선형으로 증가한다고 하자. (Y = rt+s)
+
+p, q, r, s 를 아는 경우, w와 b를 유도하자.
+
+결론: w = r/p, b = s - r*q/p
+
+정확하다는 가정 하에:
+p = 0.0492163, q = 0.54365 (sonar)
+r = 0.0447891, s = -1.55903 (baro)
+
+w = 0.910046062, b = -2.053776542
