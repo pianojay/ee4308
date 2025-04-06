@@ -89,7 +89,7 @@ namespace ee4308::drone
         Pa_ = Fa * Pa_ * Fa.transpose() + Wa * Qa * Wa.transpose();
         // ==== Xa_ ====
 
-        // Custom logger:
+        // Custom logger
         if (log_imu_x_.is_open())
             log_imu_x_ << last_predict_time_ << "," << v(0) << "\n";
         if (log_imu_y_.is_open())
@@ -137,7 +137,7 @@ namespace ee4308::drone
         Pz_ = Pz_ - K * H * Pz_;
         // ==== Xz_ ====
 
-        // Custom logger:
+        // Custom logger
         if (log_sonar_.is_open())
             log_sonar_ << last_predict_time_ << "," << Ysonar_ << "\n";
 
@@ -248,7 +248,7 @@ namespace ee4308::drone
         Xz_ = Xz_ + Kz * innov_z;
         Pz_ = Pz_ - Kz * Hz * Pz_;
 
-        // Custom logger:
+        // Custom logger
         if (log_gps_x_.is_open())
             log_gps_x_ << last_predict_time_ << "," << Ygps_(0) << "\n";
         if (log_gps_y_.is_open())
@@ -367,7 +367,7 @@ namespace ee4308::drone
         
         initParam(this, "mylog", mylog_, true);         // Custom logger
         initParam(this, "baro_w", baro_w_, 1.0);        // Barometer weight
-        initParam(this, "baro_b", baro_b_, 0.0);         // Barometer bias
+        initParam(this, "baro_b", baro_b_, 0.0);        // Barometer bias
 
         // topics
         pub_est_odom_ = create_publisher<nav_msgs::msg::Odometry>("est_odom", rclcpp::ServicesQoS());
@@ -390,11 +390,11 @@ namespace ee4308::drone
         initial_position_ << initial_x, initial_y, initial_z;
         Xx_ << initial_x, 0;
         Xy_ << initial_y, 0;
-        Xz_ << initial_z, 0, baro_b_; // XXX Extension to 3d for barometer
+        Xz_ << initial_z, 0, baro_b_; // Extension to 3d for barometer
         Xa_ << 0, 0;
         Px_ = Eigen::Matrix2d::Constant(1e3),
         Py_ = Eigen::Matrix2d::Constant(1e3),
-        Pz_ = Eigen::Matrix3d::Constant(1e3); // XXX Extension to 3d for barometer
+        Pz_ = Eigen::Matrix3d::Constant(1e3); // Extension to 3d for barometer
         Pa_ = Eigen::Matrix2d::Constant(1e3);
         initial_ECEF_ << NAN, NAN, NAN;
         Ygps_ << NAN, NAN, NAN;
@@ -422,6 +422,8 @@ namespace ee4308::drone
             log_baro_.open("mylog/baro.csv", std::ios::out | std::ios::app);
             log_sonar_.open("mylog/sonar.csv", std::ios::out | std::ios::app);
             log_magnet_.open("mylog/magnet.csv", std::ios::out | std::ios::app);
+            log_err_pose_.open("mylog/err_pose.csv", std::ios::out | std::ios::app);
+            log_err_twist_.open("mylog/err_twist.csv", std::ios::out | std::ios::app);
     
             log_imu_x_ << "time,Ux\n";
             log_imu_y_ << "time,Uy\n";
@@ -433,6 +435,8 @@ namespace ee4308::drone
             log_baro_  << "time,point\n";
             log_sonar_ << "time,range\n";
             log_magnet_ << "time,bearing\n";
+            log_err_pose_ << "time,x,y,z,yaw\n";
+            log_err_twist_ << "time,v_x,v_y,v_z,v_yaw\n";
         }
     }
 
@@ -463,6 +467,22 @@ namespace ee4308::drone
         est_odom.twist.covariance[35] = Pa_(1, 1);
 
         pub_est_odom_->publish(est_odom);
+
+        // Custom logger
+        if (log_err_pose_.is_open())
+            log_err_pose_ << last_predict_time_
+                          << odom_.pose.pose.position.x - Xx_(0)
+                          << odom_.pose.pose.position.y - Xy_(0)
+                          << odom_.pose.pose.position.z - Xz_(0)
+                          << limitAngle(getYawFromQuaternion(odom_.pose.pose.orientation) - Xa_(0))
+                          << "\n";
+        if (log_err_twist_.is_open())
+            log_err_twist_ << last_predict_time_
+                           << odom_.twist.twist.linear.x - Xx_(1)
+                           << odom_.twist.twist.linear.y - Xy_(1)
+                           << odom_.twist.twist.linear.z - Xz_(1)
+                           << odom_.twist.twist.angular.z - Xa_(1)
+                           << "\n";
 
         if (verbose_)
         {

@@ -89,6 +89,8 @@ namespace ee4308::drone
         std::ofstream log_baro_;
         std::ofstream log_sonar_;
         std::ofstream log_magnet_;
+        std::ofstream log_err_pose_;
+        std::ofstream log_err_twist_;
 
     public:
         ~Estimator() {
@@ -102,6 +104,8 @@ namespace ee4308::drone
             if (log_baro_.is_open()) log_baro_.close();
             if (log_sonar_.is_open()) log_sonar_.close();
             if (log_magnet_.is_open()) log_magnet_.close();
+            if (log_err_pose_.is_open()) log_err_pose_.close();
+            if (log_err_twist_.is_open()) log_err_twist_.close();
         }
     
     public:
