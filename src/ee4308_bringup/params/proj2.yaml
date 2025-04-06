@@ -38,9 +38,9 @@ drone:
       var_sonar: 10.0 # bad: 0.0006975276518743115
       var_magnet: 0.0006745650128012936
       use_sim_time: true
-      verbose: false
+      verbose: true
       logvar: false # Custom logger; set true to log at PREcreated /mylog
-      logerr: true # Custom logger; set true to log at PREcreated /mylog
+      logerr: false # Custom logger; set true to log at PREcreated /mylog
       baro_w: 1.0 # Barometer weight (good guess)
       baro_b: 0.0 # Barometer bias (unknown reference)
 
