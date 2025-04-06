@@ -11,5 +11,4 @@ log/
 mybld
 test
 *.DS_Store
-mylog/
-_mylog/
+mylog*/

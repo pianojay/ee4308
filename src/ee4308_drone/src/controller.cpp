@@ -38,10 +38,11 @@ namespace ee4308::drone
 
     void Controller::cbTimer()
     {
-        // publishCmdVel(0, 0, 0, 0); return; // Drifting (Custom logger)
         // 1. If controller is disabled, do nothing
-        if (!enable_)
+        if (!enable_) {
+            publishCmdVel(0, 0, 0, 0);
             return;
+        }
 
         // 2. If path is empty, hover in place
         if (plan_.poses.empty())
