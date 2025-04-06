@@ -1,5 +1,5 @@
 #include "ee4308_drone/estimator.hpp"
-// By Hein & Jaeuk
+// By Hein & Jaeuk & LG
 namespace ee4308::drone
 {
     // ================================ IMU sub callback / EKF Prediction ========================================
@@ -31,34 +31,34 @@ namespace ee4308::drone
 
         // Yaw orientation regarding world for xy plane rotation
         double psi = Xa_(0);
+        Eigen::Matrix2d R; R << cos(psi), -sin(psi), sin(psi), cos(psi);
+        Eigen::Vector2d v; v << msg.linear_acceleration.x, msg.linear_acceleration.y;
+        Eigen::Matrix2d F; F << 1, dt,
+                                 0, 1;
+        Eigen::Matrix2d Q; Q << var_imu_x_, 0,
+                                 0, var_imu_y_; // covariance matrix
 
         // ==== Xx_ ====
-        // Input and input variance
-        double Ux = msg.linear_acceleration.x * cos(psi) - msg.linear_acceleration.y * sin(psi);
-        Eigen::Matrix2d Qx; Qx << var_imu_x_, 0, 0, var_imu_y_; // tune
-        // State transition matrix, Control input model
-        Eigen::Matrix2d Fx; Fx << 1, dt, 0, 1;
-        Eigen::Vector2d Wx; Wx << dt*dt/2, dt;
-        Eigen::Matrix2d Wxx; Wxx << dt*dt/2, 0, 0, dt;
-        // 1. Internal state prediction from kinematics 
-        Xx_ = Fx * Xx_ + Wx * Ux;
+        // Control input model
+        Eigen::Matrix2d Wx; Wx << dt*dt/2, 0,
+                                       dt, 0;
+        // 1. Internal state prediction from kinematic
+        Wx = Wx * R; // rotate the control input model // newly added
+        Xx_ = F * Xx_ + Wx * v;
         // 2. Internal state covariance update
-        Px_ = Fx * Px_ * Fx.transpose() + Wxx * Qx * Wxx.transpose();
-        // ==== Xx_ ====
+        Px_ = F * Px_ * F.transpose() + Wx * Q * Wx.transpose();
+        // ==== Xx_ ====    
 
 
         // ==== Xy_ ====
-        // Input and input variance
-        double Uy = msg.linear_acceleration.x * sin(psi) - msg.linear_acceleration.y * cos(psi);
-        Eigen::Matrix2d Qy; Qy << var_imu_x_, 0, 0, var_imu_y_; // tune (Equivalent to Qx?)
-        // State transition matrix, Control input model
-        Eigen::Matrix2d Fy; Fy << 1, dt, 0, 1;
-        Eigen::Vector2d Wy; Wy << dt*dt/2, dt;
-        Eigen::Matrix2d Wyy; Wyy << dt*dt/2, 0, 0, dt;
+        // Control input model
+        Eigen::Matrix2d Wy; Wy << 0, dt*dt/2,
+                                  0,      dt;
         // 1. Internal state prediction from kinematics 
-        Xy_ = Fy * Xy_ + Wy * Uy;
+        Wy = Wy * R; // rotate the control input model // newly added
+        Xy_ = F * Xy_ + Wy * v;
         // 2. Internal state covariance update
-        Py_ = Fy * Py_ * Fy.transpose() + Wyy * Qy * Wyy.transpose();
+        Py_ = F * Py_ * F.transpose() + Wy * Q * Wy.transpose();
         // ==== Xy_ ====
 
         // ==== Xz_ ====
@@ -66,7 +66,9 @@ namespace ee4308::drone
         double Uz = msg.linear_acceleration.z - GRAVITY;
         double Qz = var_imu_z_; // tune
         // State transition matrix, Control input model
-        Eigen::Matrix3d Fz; Fz << 1, dt, 0, 0, 1, 0, 0, 0, 1; // bias term!!!
+        Eigen::Matrix3d Fz; Fz <<  1,dt, 0,
+                                   0, 1, 0,
+                                   0, 0, 1; // bias term!!!
         Eigen::Vector3d Wz; Wz << dt*dt/2, dt, 0;
         // 1. Internal state prediction from kinematics 
         Xz_ = Fz * Xz_ + Wz * Uz;
@@ -79,8 +81,8 @@ namespace ee4308::drone
         double Ua = msg.angular_velocity.z;
         double Qa = var_imu_a_; // tune
         // State transition matrix, Control input model
-        Eigen::Matrix2d Fa; Fa << 1, dt, 0, 1;
-        Eigen::Vector2d Wa; Wa << dt, 1; // This is angular velocity!
+        Eigen::Matrix2d Fa; Fa << 1, 0, 0, 0;
+        Eigen::Vector2d Wa; Wa << dt, 1;
         // 1. Internal state prediction from kinematics 
         Xa_ = Fa * Xa_ + Wa * Ua;
         // 2. Internal state covariance update
@@ -89,9 +91,9 @@ namespace ee4308::drone
 
         // Custom logger:
         if (log_imu_x_.is_open())
-            log_imu_x_ << last_predict_time_ << "," << Ux << "\n";
+            log_imu_x_ << last_predict_time_ << "," << v(0) << "\n";
         if (log_imu_y_.is_open())
-            log_imu_y_ << last_predict_time_ << "," << Uy << "\n";
+            log_imu_y_ << last_predict_time_ << "," << v(1) << "\n";
         if (log_imu_z_.is_open())
             log_imu_z_ << last_predict_time_ << "," << Uz << "\n";
         if (log_imu_a_.is_open())
@@ -122,12 +124,11 @@ namespace ee4308::drone
         // ==== Xz_ ====
         // Measure and measure variance
         Ysonar_ = msg.range;
-        double R = var_sonar_; // tune
         // Observation matrix
-        Eigen::RowVector3d H; H << 1, 0, 0;
+        Eigen::RowVector3d H; H << 1, 0, 0; // including zero influence on barometer bias
         // Innovation and innovation covariance
         double innov = Ysonar_ - H * Xz_;
-        double innov_cov = double(H * Pz_ * H.transpose()) + R;
+        double innov_cov = double(H * Pz_ * H.transpose()) + var_sonar_;
         // 0. Kalman gain
         Eigen::Vector3d K = Pz_ * H.transpose() / innov_cov;
         // 1. Internal state correction based on innovation
@@ -281,13 +282,12 @@ namespace ee4308::drone
 
         // ==== Xa_ ====
         // Measure and measure variance
-        Ymagnet_ = -limitAngle(std::atan2(msg.vector.y, msg.vector.x));
-        double R = var_magnet_; // tune
+        Ymagnet_ = -std::atan2(msg.vector.y, msg.vector.x);
         // Observation matrix
         Eigen::RowVector2d H; H << 1, 0;
         // Innovation and innovation covariance
         double innov = limitAngle(Ymagnet_ - Xa_(0));  // difference in yaw, angle-limited
-        double innov_cov = double(H * Pa_ * H.transpose()) + R;
+        double innov_cov = double(H * Pa_ * H.transpose()) + var_magnet_;
         // 0. Kalman gain
         Eigen::Vector2d K = Pa_ * H.transpose() / innov_cov;
         // 1. Internal state correction based on innovation
@@ -325,12 +325,11 @@ namespace ee4308::drone
         // ==== Xz_ ====
         // Measure and measure variance
         Ybaro_ = msg.point.z;
-        double R = var_baro_; // tune
         // Observation matrix
         Eigen::RowVector3d H; H << baro_w_, 0, 1; // Y = (wz + b) + e
         // Innovation and innovation covariance
-        double innov = Ybaro_ - H * Xz_;  // difference in yaw, angle-limited
-        double innov_cov = double(H * Pz_ * H.transpose()) + R;
+        double innov = Ybaro_ - H * Xz_;  // difference in z
+        double innov_cov = double(H * Pz_ * H.transpose()) + var_baro_;
         // 0. Kalman gain
         Eigen::Vector3d K = Pz_ * H.transpose() / innov_cov;
         // 1. Internal state correction based on innovation
