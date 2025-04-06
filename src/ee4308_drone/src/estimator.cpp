@@ -475,17 +475,17 @@ namespace ee4308::drone
 
         // Custom logger
         if (log_err_pose_.is_open())
-            log_err_pose_ << last_predict_time_
-                          << odom_.pose.pose.position.x - Xx_(0)
-                          << odom_.pose.pose.position.y - Xy_(0)
-                          << odom_.pose.pose.position.z - Xz_(0)
+            log_err_pose_ << last_predict_time_ << ","
+                          << odom_.pose.pose.position.x - Xx_(0) << ","
+                          << odom_.pose.pose.position.y - Xy_(0) << ","
+                          << odom_.pose.pose.position.z - Xz_(0) << ","
                           << limitAngle(getYawFromQuaternion(odom_.pose.pose.orientation) - Xa_(0))
                           << "\n";
         if (log_err_twist_.is_open())
-            log_err_twist_ << last_predict_time_
-                           << odom_.twist.twist.linear.x - Xx_(1)
-                           << odom_.twist.twist.linear.y - Xy_(1)
-                           << odom_.twist.twist.linear.z - Xz_(1)
+            log_err_twist_ << last_predict_time_ << ","
+                           << odom_.twist.twist.linear.x - Xx_(1) << ","
+                           << odom_.twist.twist.linear.y - Xy_(1) << ","
+                           << odom_.twist.twist.linear.z - Xz_(1) << ","
                            << odom_.twist.twist.angular.z - Xa_(1)
                            << "\n";
 
