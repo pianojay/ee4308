@@ -75,13 +75,21 @@ namespace ee4308::drone
         double drone_yaw = ee4308::getYawFromQuaternion(pose.orientation);
 
         // 3. Find the closest point in the plan
+        std::vector<double> distances;
+        distances.reserve(plan_.poses.size());
+
+        size_t i = 0;
         int closest_idx = 0;
+        int lookahead_idx = plan_.poses.size() - 1;
         double min_dist = std::numeric_limits<double>::max();
-        for (int i = 0; i < static_cast<int>(plan_.poses.size()); i++)
+
+        for (; i < plan_.poses.size(); i++)
         {
             double px = plan_.poses[i].pose.position.x;
             double py = plan_.poses[i].pose.position.y;
-            double dist = std::hypot(px - drone_x, py - drone_y);
+            double pz = plan_.poses[i].pose.position.z;
+            double dist = std::hypot(px - drone_x, py - drone_y, pz - drone_z);
+            distances.push_back(dist);
             if (dist < min_dist)
             {
                 min_dist = dist;
@@ -89,14 +97,13 @@ namespace ee4308::drone
             }
         }
 
-        // 4. From the closest point, pick the first one at least lookahead_distance_ away
-        int lookahead_idx = static_cast<int>(plan_.poses.size()) - 1; // default to final point
-        for (int i = closest_idx; i < static_cast<int>(plan_.poses.size()); i++)
+        // 4. Determine the lookahead point
+        //    i) If final goal is within lookahead distance, use the goal
+        //    ii) Otherwise, pick the first point >= lookahead_distance_ from the closest point
+
+        for (i = closest_idx; i < plan_.poses.size(); i++)
         {
-            double px = plan_.poses[i].pose.position.x;
-            double py = plan_.poses[i].pose.position.y;
-            double dist = std::hypot(px - drone_x, py - drone_y);
-            if (dist >= lookahead_distance_)
+            if (distances[i] > lookahead_distance_)
             {
                 lookahead_idx = i;
                 break;

@@ -48,9 +48,15 @@ namespace ee4308::drone
                 transition(END);
             }
         }
+        else if ((state_ == TURTLE_POSITION) && (std::hypot(odom_.pose.pose.position.x - waypoint_x_,
+            odom_.pose.pose.position.y - waypoint_y_,
+            odom_.pose.pose.position.z - waypoint_z_) > reached_thres_))
+        {
+            transition(TURTLE_POSITION);
+        }
 
         requestPlan(odom_.pose.pose.position.x, odom_.pose.pose.position.y, odom_.pose.pose.position.z,
-                    waypoint_x_, waypoint_y_, waypoint_z_);
+            waypoint_x_, waypoint_y_, waypoint_z_);
     }
 
     void Behavior::transition(int new_state)
@@ -159,7 +165,7 @@ namespace ee4308::drone
         waypoint_y_ = initial_y;
         waypoint_z_ = initial_z;
         pub_takeoff_->publish(std_msgs::msg::Empty()); // turn on the drone and start default takeoff routine
-        transition(TAKEOFF);
+        transition(TAKEOFF); // change to this line to stop the drone from taking off automatically
         timer_ = this->create_wall_timer(1s / frequency_, std::bind(&Behavior::cbTimer, this));
     }
 
