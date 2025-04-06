@@ -12,7 +12,7 @@ drone:
       lookahead_distance: 1.0
       max_xy_vel: 2.0
       max_z_vel: 1.0
-      yaw_vel: 0.3
+      yaw_vel: -0.3
       kp_xy: 0.5
       kp_z: 0.5
       frequency: 10.0
@@ -39,7 +39,8 @@ drone:
       var_magnet: 0.0007052896586291687
       use_sim_time: true
       verbose: false
-      mylog: false # Custom logger; set true to log at PREcreated /mylog
+      logvar: false # Custom logger; set true to log at PREcreated /mylog
+      logerr: false # Custom logger; set true to log at PREcreated /mylog
       baro_w: 1.0 # Barometer weight (too turbulent to exact)
       baro_b: 0.0 # Barometer bias (with unknown reference)
 

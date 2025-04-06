@@ -69,7 +69,8 @@ namespace ee4308::drone
         double var_magnet_;
         bool verbose_;
 
-        bool mylog_;        // Custom logger
+        bool logvar_;       // Custom logger
+        bool logerr_;       // Custom logger
         double baro_w_;     // Barometer weight
         double baro_b_;     // Barometer bias
 

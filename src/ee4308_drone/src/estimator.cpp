@@ -365,7 +365,8 @@ namespace ee4308::drone
         initParam(this, "var_magnet", var_magnet_, 0.2);
         initParam(this, "verbose", verbose_, true);
         
-        initParam(this, "mylog", mylog_, true);         // Custom logger
+        initParam(this, "logvar", logvar_, false);       // Custom logger
+        initParam(this, "logerr", logerr_, false);       // Custom logger
         initParam(this, "baro_w", baro_w_, 1.0);        // Barometer weight
         initParam(this, "baro_b", baro_b_, 0.0);        // Barometer bias
 
@@ -411,7 +412,7 @@ namespace ee4308::drone
             std::bind(&Estimator::cbTimer, this));
         
         // Custom logger
-        if (mylog_) {
+        if (logvar_) {
             log_imu_x_.open("mylog/imu_x.csv", std::ios::out | std::ios::app);
             log_imu_y_.open("mylog/imu_y.csv", std::ios::out | std::ios::app);
             log_imu_z_.open("mylog/imu_z.csv", std::ios::out | std::ios::app);
@@ -422,9 +423,7 @@ namespace ee4308::drone
             log_baro_.open("mylog/baro.csv", std::ios::out | std::ios::app);
             log_sonar_.open("mylog/sonar.csv", std::ios::out | std::ios::app);
             log_magnet_.open("mylog/magnet.csv", std::ios::out | std::ios::app);
-            log_err_pose_.open("mylog/err_pose.csv", std::ios::out | std::ios::app);
-            log_err_twist_.open("mylog/err_twist.csv", std::ios::out | std::ios::app);
-    
+            
             log_imu_x_ << "time,Ux\n";
             log_imu_y_ << "time,Uy\n";
             log_imu_z_ << "time,Uz\n";
@@ -435,6 +434,12 @@ namespace ee4308::drone
             log_baro_  << "time,point\n";
             log_sonar_ << "time,range\n";
             log_magnet_ << "time,bearing\n";
+        }
+        
+        if (logerr_) {
+            log_err_pose_.open("mylog/err_pose.csv", std::ios::out | std::ios::app);
+            log_err_twist_.open("mylog/err_twist.csv", std::ios::out | std::ios::app);
+            
             log_err_pose_ << "time,x,y,z,yaw\n";
             log_err_twist_ << "time,v_x,v_y,v_z,v_yaw\n";
         }
